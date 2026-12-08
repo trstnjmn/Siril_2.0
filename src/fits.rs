@@ -1,0 +1,267 @@
+//! Minimaler FITS-Leser für die Vorschau.
+//! Unterstützt die von siril-cli erzeugten Formate: BITPIX 16, -32 und -64,
+//! grau oder RGB (NAXIS3 = 3,planare Speicherung). Für exoticere FITS-Varianten
+//! wird ein verständlicher Fehler angezeigt.
+
+use anyhow::{bail, Context, Result};
+use egui::{Color32, ColorImage};
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+struct Header {
+    bitpix: i32,
+    width: usize,
+    height: usize,
+    channels: usize,
+    bzero: f64,
+    bscale: f64,
+    data_offset: usize,
+}
+
+fn card_value(map: &HashMap<String, String>, key: &str) -> Option<f64> {
+    map.get(key)?.parse::<f64>().ok()
+}
+
+fn parse_header(data: &[u8]) -> Result<Header> {
+    let mut offset = 0usize;
+    let mut cards: HashMap<String, String> = HashMap::new();
+
+    loop {
+        if offset + 2880 > data.len() {
+            bail!("FITS-Header ist unvollständig");
+        }
+        let block = &data[offset..offset + 2880];
+        let mut ended = false;
+        for card in block.chunks(80) {
+            if card.len() < 80 {
+                continue;
+            }
+            let text = String::from_utf8_lossy(card);
+            let key = text.get(0..8).unwrap_or("").trim();
+            if key == "END" {
+                ended = true;
+                break;
+            }
+            if key.is_empty() {
+                continue;
+            }
+            if let Some(eq) = text.find('=') {
+                let raw = text[eq + 1..].trim();
+                let value = raw
+                    .split('/')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .trim_matches('\'')
+                    .trim()
+                    .to_string();
+                cards.insert(key.to_string(), value);
+            }
+        }
+        offset += 2880;
+        if ended {
+            break;
+        }
+    }
+
+    let bitpix = card_value(&cards, "BITPIX").context("BITPIX fehlt im FITS-Header")? as i32;
+    let width = card_value(&cards, "NAXIS1").context("NAXIS1 fehlt")? as usize;
+    let height = card_value(&cards, "NAXIS2").context("NAXIS2 fehlt")? as usize;
+    let naxis = card_value(&cards, "NAXIS").unwrap_or(2.0) as usize;
+    let channels = if naxis >= 3 {
+        card_value(&cards, "NAXIS3").unwrap_or(1.0) as usize
+    } else {
+        1
+    };
+
+    if width == 0 || height == 0 || width > 200_000 || height > 200_000 {
+        bail!("Unplausible Bildgröße im FITS-Header");
+    }
+    if !matches!(bitpix, 8 | 16 | 32 | -32 | -64) {
+        bail!("Dieses FITS-Format (BITPIX {bitpix}) kann die Vorschau nicht lesen");
+    }
+    if channels != 1 && channels != 3 {
+        bail!("Vorschau unterstützt nur Graustufen oder RGB, nicht {channels} Kanäle");
+    }
+
+    Ok(Header {
+        bitpix,
+        width,
+        height,
+        channels,
+        bzero: card_value(&cards, "BZERO").unwrap_or(0.0),
+        bscale: card_value(&cards, "BSCALE").unwrap_or(1.0),
+        data_offset: offset,
+    })
+}
+
+fn bytes_per_pixel(bitpix: i32) -> usize {
+    match bitpix {
+        8 => 1,
+        16 => 2,
+        32 | -32 => 4,
+        -64 => 8,
+        _ => 0,
+    }
+}
+
+fn read_plane(data: &[u8], h: &Header, channel: usize) -> Result<Vec<f32>> {
+    let count = h.width * h.height;
+    let bpp = bytes_per_pixel(h.bitpix);
+    let start = h
+        .data_offset
+        .checked_add(channel * count * bpp)
+        .context("FITS-Datenoffset ungültig")?;
+    let needed = start + count * bpp;
+    if needed > data.len() {
+        bail!("FITS-Bilddaten sind abgeschnitten");
+    }
+
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let p = start + i * bpp;
+        let raw: f64 = match h.bitpix {
+            8 => data[p] as f64,
+            16 => i16::from_be_bytes([data[p], data[p + 1]]) as f64,
+            32 => i32::from_be_bytes([data[p], data[p + 1], data[p + 2], data[p + 3]]) as f64,
+            -32 => f32::from_be_bytes([data[p], data[p + 1], data[p + 2], data[p + 3]]) as f64,
+            -64 => f64::from_be_bytes([
+                data[p],
+                data[p + 1],
+                data[p + 2],
+                data[p + 3],
+                data[p + 4],
+                data[p + 5],
+                data[p + 6],
+                data[p + 7],
+            ]),
+            _ => unreachable!(),
+        };
+        out.push((raw * h.bscale + h.bzero) as f32);
+    }
+    Ok(out)
+}
+
+/// Liest eine FITS-Datei und liefert eine für egui direkt anzeigbare Textur.
+pub fn load_preview(path: &Path, max_side: usize) -> Result<(ColorImage, String)> {
+    let data = fs::read(path)
+        .with_context(|| format!("Datei konnte nicht gelesen werden: {}", path.display()))?;
+    let h = parse_header(&data)?;
+
+    let planes: Vec<Vec<f32>> = (0..h.channels)
+        .map(|c| read_plane(&data, &h, c))
+        .collect::<Result<_>>()?;
+
+    let step = ((h.width.max(h.height) as f64 / max_side as f64).ceil() as usize).max(1);
+    let ow = (h.width + step - 1) / step;
+    let oh = (h.height + step - 1) / step;
+
+    // Robuster Helligkeitsbereich: 0,5 % bis 99,5 % Percentile.
+    let mut samples: Vec<f32> = Vec::new();
+    for y in (0..h.height).step_by(step) {
+        for x in (0..h.width).step_by(step) {
+            samples.push(planes[0][y * h.width + x]);
+        }
+    }
+    samples.sort_by(|a, b| a.total_cmp(b));
+    let lo = samples.get(samples.len() / 200).copied().unwrap_or(0.0);
+    let hi = samples
+        .get(samples.len() - samples.len() / 200 - 1)
+        .copied()
+        .unwrap_or(lo + 1.0);
+    let span = if hi > lo { hi - lo } else { 1.0 };
+
+    let mut image = ColorImage::new([ow, oh], Color32::BLACK);
+    for oy in 0..oh {
+        for ox in 0..ow {
+            let sx = (ox * step).min(h.width - 1);
+            let sy = (oy * step).min(h.height - 1);
+            let idx = sy * h.width + sx;
+            let pixel = |c: usize| -> u8 {
+                let t = ((planes[c][idx] - lo) / span).clamp(0.0, 1.0);
+                (t.powf(1.0 / 2.2) * 255.0).round() as u8
+            };
+            let color = if h.channels == 3 {
+                Color32::from_rgb(pixel(0), pixel(1), pixel(2))
+            } else {
+                let g = pixel(0);
+                Color32::from_rgb(g, g, g)
+            };
+            image.pixels[oy * ow + ox] = color;
+        }
+    }
+
+    Ok((
+        image,
+        format!("{} × {} px, {} Kanal/ Kanäle", h.width, h.height, h.channels),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(key: &str, value: &str) -> [u8; 80] {
+        let mut block = [b' '; 80];
+        let text = format!("{key:<8}= {value}");
+        for (i, b) in text.bytes().take(80).enumerate() {
+            block[i] = b;
+        }
+        block
+    }
+
+    fn sample_fits(values: &[f32]) -> Vec<u8> {
+        let mut header = Vec::new();
+        for card_text in [
+            card("SIMPLE", "T"),
+            card("BITPIX", "-32"),
+            card("NAXIS", "2"),
+            card("NAXIS1", "2"),
+            card("NAXIS2", "2"),
+            card("BSCALE", "1.0"),
+            card("BZERO", "0.0"),
+            card("END", ""),
+        ] {
+            header.extend_from_slice(&card_text);
+        }
+        header.resize(2880, b' ');
+        let mut data = Vec::new();
+        for v in values {
+            data.extend_from_slice(&v.to_be_bytes());
+        }
+        data.resize(2880, 0);
+        header.extend_from_slice(&data);
+        header
+    }
+
+    #[test]
+    fn reads_float_fits_and_stretches_preview() {
+        let path = std::env::temp_dir().join(format!(
+            "siril-guide-fits-test-{}.fit",
+            std::process::id()
+        ));
+        fs::write(&path, sample_fits(&[0.0, 1.0, 2.0, 3.0])).unwrap();
+
+        let (image, info) = load_preview(&path, 100).unwrap();
+        assert_eq!(image.size, [2, 2]);
+        assert!(info.contains("2 × 2"));
+        let black = image.pixels[0];
+        let white = image.pixels[3];
+        assert!(black.r() < 5 && black.g() < 5 && black.b() < 5);
+        assert!(white.r() > 250 && white.g() > 250 && white.b() > 250);
+
+        fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn rejects_broken_header() {
+        let path = std::env::temp_dir().join(format!(
+            "siril-guide-fits-broken-{}.fit",
+            std::process::id()
+        ));
+        fs::write(&path, b"not a fits file").unwrap();
+        assert!(load_preview(&path, 100).is_err());
+        fs::remove_file(path).ok();
+    }
+}
