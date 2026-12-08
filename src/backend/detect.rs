@@ -1,4 +1,6 @@
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
+#[cfg(unix)]
+use anyhow::Context;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
