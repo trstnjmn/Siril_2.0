@@ -415,58 +415,6 @@ mod tests {
     }
 
     #[test]
-    fn dump_preview_png() {
-        let Ok(input) = std::env::var("SIRIL_PREVIEW_INPUT") else {
-            return;
-        };
-        let params = std::env::var("SIRIL_PREVIEW_PARAMS").ok();
-        let stretch = params
-            .as_deref()
-            .and_then(|v| {
-                let parts: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
-                if parts.len() >= 4 {
-                    let gains = if parts.len() >= 7 {
-                        [parts[4], parts[5], parts[6]]
-                    } else {
-                        [1.0, 1.0, 1.0]
-                    };
-                    Some(Stretch {
-                        background: parts[0],
-                        highlight: parts[1],
-                        gamma: parts[2],
-                        saturation: parts[3],
-                        channel_gains: gains,
-                    })
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_default();
-        let (image, _) = load_preview_with(Path::new(&input), 1200, stretch).unwrap();
-        let mut pixels = Vec::with_capacity(image.pixels.len() * 4);
-        for c in &image.pixels {
-            pixels.extend_from_slice(&[c.r(), c.g(), c.b(), c.a()]);
-        }
-        let rgba = image::RgbaImage::from_raw(image.width() as u32, image.height() as u32, pixels)
-            .unwrap();
-        image::DynamicImage::ImageRgba8(rgba)
-            .save("/tmp/opencode/siril-preview.png")
-            .unwrap();
-    }
-
-    #[test]
-    fn export_tiff16_works() {
-        let Ok(input) = std::env::var("SIRIL_PREVIEW_INPUT") else {
-            return;
-        };
-        let target = std::env::temp_dir().join("siril-guide-export-test.tif");
-        save_tiff16(Path::new(&input), &target, 1200, Stretch::default()).unwrap();
-        assert!(target.exists());
-        assert!(fs::metadata(&target).unwrap().len() > 1000);
-        fs::remove_file(target).ok();
-    }
-
-    #[test]
     fn rejects_broken_header() {
         let path = std::env::temp_dir().join(format!(
             "siril-guide-fits-broken-{}.fit",

@@ -441,6 +441,8 @@ pub struct Settings {
     pub demo_mode: bool,
     pub flip: bool,
     pub stretch: bool,
+    #[serde(default = "default_true")]
+    pub denoise: bool,
     pub last_project: Option<PathBuf>,
     #[serde(default = "default_dark")]
     pub dark_mode: bool,
@@ -450,6 +452,10 @@ pub struct Settings {
     pub update_repo: String,
     #[serde(default)]
     pub stretch_params: Stretch,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_dark() -> bool {
@@ -465,6 +471,7 @@ impl Default for Settings {
             demo_mode: false,
             flip: true,
             stretch: true,
+            denoise: true,
             last_project: None,
             dark_mode: false,
             language: Language::De,

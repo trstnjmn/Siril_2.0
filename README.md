@@ -111,7 +111,9 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
 - **Auto-Erkennung von siril-cli:** sucht PATH, typische Installationsorte und
   AppImages; ein AppImage-Pfad im Feld `siril-cli` wird automatisch extrahiert
 - Integrierter Ordnerwähler (plattformunabhängig, ohne zusätzliche GUI-Abhängigkeit)
+- Optionale **Rauschreduktion** im letzten Schritt (Siril NL-Bayes, `-mod=0.85`)
 - Vorschau des FITS-Ergebnisses (BITPIX 16/-32/-64, Graustufen/RGB)
+- Download als PNG, JPEG oder **16-Bit-TIFF** (für Lightroom/Photoshop)
 - Projektstand wird als `siril-guide.json` im Projektordner gespeichert
 - Einstellungen unter `~/.siril-guide/config.json` (bzw. `%USERPROFILE%` auf Windows)
 
@@ -125,7 +127,15 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
 - `siril-guide-macos-aarch64`
 
 Beim Push eines `v*`-Tags werden diese Dateien automatisch als GitHub-Release
-veröffentlicht. Die Update-Prüfung ist bereits auf `trstnjmn/Siril_2.0` voreingestellt;
+veröffentlicht – dort kannst du auch Windows- und macOS-Binaries herunterladen:
+
+**Downloads:** [GitHub Releases](https://github.com/trstnjmn/Siril_2.0/releases/latest)
+
+Das Linux-Binary liegt zusätzlich direkt hier im Repo unter
+[`binaries/siril-guide-linux-x86_64`](binaries/siril-guide-linux-x86_64)
+und ist ausführbar (`chmod +x` nach dem Download nicht nötig).
+
+Die Update-Prüfung ist bereits auf `trstnjmn/Siril_2.0` voreingestellt;
 bei Bedarf kann im Feld **Updates** ein anderes `owner/repo` eingetragen werden.
 
 ## Tests

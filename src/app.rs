@@ -8,7 +8,6 @@ use crate::ui::folder_picker::{home_dir, FolderPicker};
 use crate::ui::theme;
 use crate::update::{self, UpdateInfo};
 use std::sync::mpsc::{channel, Receiver};
-use std::time::Instant;
 use crate::workflow::model::{
     count_images, find_light_dir, find_series_dir, CameraKind, Project, Settings, StepId, StepStatus,
 };
@@ -139,9 +138,6 @@ pub struct App {
     series_scan: Option<SeriesScan>,
     auto_running: bool,
     auto_index: usize,
-    profile: bool,
-    frame_count: u64,
-    frame_sum_ms: f32,
 }
 
 impl App {
@@ -238,9 +234,6 @@ impl App {
             series_scan: None,
             auto_running: false,
             auto_index: 0,
-            profile: std::env::var_os("SIRIL_GUIDE_PROFILE").is_some(),
-            frame_count: 0,
-            frame_sum_ms: 0.0,
         }
     }
 
@@ -1069,6 +1062,12 @@ impl App {
                         {
                             self.persist();
                         }
+                        if ui
+                            .checkbox(&mut self.settings.denoise, t.denoise_label)
+                            .changed()
+                        {
+                            self.persist();
+                        }
                     });
                     ui.end_row();
                 });
@@ -1440,15 +1439,10 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let frame_start = Instant::now();
         self.poll_job(ctx);
         self.poll_update(ctx);
         if self.screen == Screen::ResultViewer {
             self.result_viewer(ctx);
-            if self.profile {
-                // Profiling bleibt auch im Vollbild aktiv.
-                ctx.request_repaint();
-            }
             return;
         }
         self.top_bar(ctx);
@@ -1462,21 +1456,6 @@ impl eframe::App for App {
             Screen::ResultViewer => self.result_viewer(ctx),
         }
 
-        if self.profile {
-            let ms = frame_start.elapsed().as_secs_f32() * 1000.0;
-            self.frame_sum_ms += ms;
-            self.frame_count += 1;
-            if self.frame_count % 60 == 0 {
-                eprintln!(
-                    "PROFILE: Durchschnitt {:.2} ms/Frame (UI-Aufbau, ohne GPU), Gründe: {:?}, job: {}, update: {}",
-                    self.frame_sum_ms / 60.0,
-                    ctx.repaint_causes(),
-                    self.job.is_some(),
-                    self.update_rx.is_some()
-                );
-                self.frame_sum_ms = 0.0;
-            }
-        }
     }
 }
 

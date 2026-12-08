@@ -19,7 +19,7 @@ fn window_icon() -> Option<egui::IconData> {
     })
 }
 
-const BUILD_TAG: &str = "2026-12-08-export-formats";
+const BUILD_TAG: &str = "2026-12-08-cleanup-denoise";
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -33,44 +33,6 @@ fn main() -> eframe::Result<()> {
         let _ = update::apply_update(std::path::Path::new(&args[2]), std::path::Path::new(&args[3]));
         return Ok(());
     }
-    if args.len() >= 2 && args[1] == "--profile" {
-        std::env::set_var("SIRIL_GUIDE_PROFILE", "1");
-    }
-    if args.len() >= 2 && args[1] == "--diagnose" {
-        let settings = workflow::model::Settings::load();
-        if let Some(root) = settings.last_project {
-            match workflow::model::Project::discover(
-                root,
-                workflow::model::CameraKind::Osc,
-                "Diagnose".into(),
-            ) {
-                Ok(p) => println!(
-                    "Projekt OK: bias={} ({}), flat={} ({}), dark={} ({}), light={} ({})",
-                    p.bias_count,
-                    p.bias_dir.as_deref().unwrap_or("-"),
-                    p.flat_count,
-                    p.flat_dir.as_deref().unwrap_or("-"),
-                    p.dark_count,
-                    p.dark_dir.as_deref().unwrap_or("-"),
-                    p.light_count,
-                    p.light_dir
-                ),
-                Err(e) => println!("Projekt-Fehler: {e}"),
-            }
-        } else {
-            println!("Kein Projekt in den Einstellungen.");
-        }
-        return Ok(());
-    }
-    if args.len() >= 2 && args[1] == "--check-cli" {
-        let settings = workflow::model::Settings::load();
-        match backend::detect::find_siril_cli(settings.siril_cli.as_deref()) {
-            Ok(path) => println!("siril-cli gefunden: {}", path.display()),
-            Err(error) => println!("siril-cli nicht gefunden: {error}"),
-        }
-        return Ok(());
-    }
-
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1180.0, 780.0])

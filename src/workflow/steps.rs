@@ -127,6 +127,9 @@ pub fn commands_for(id: StepId, project: &Project, settings: &Settings) -> Vec<S
         StepId::Finish => {
             out.push("cd process".to_string());
             out.push("load result".to_string());
+            if settings.denoise {
+                out.push("denoise -nocosmetic -mod=0.85".to_string());
+            }
             if settings.flip {
                 out.push("mirrorx -bottomup".to_string());
             }
@@ -294,6 +297,7 @@ mod tests {
             strings(&[
                 "cd process",
                 "load result",
+                "denoise -nocosmetic -mod=0.85",
                 "mirrorx -bottomup",
                 "autostretch -linked",
                 "save ../M_31_final",
