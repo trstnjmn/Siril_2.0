@@ -9,6 +9,30 @@ use crate::workflow::model::{
 };
 use crate::workflow::steps::{all_steps, build_script, commands_for};
 
+/// Die beiden Startkarten als echte Buttons.
+/// `ui.group()` liefert nur eine hover-Response – `clicked()` wäre dort immer false.
+fn welcome_cards(ui: &mut egui::Ui) -> (egui::Response, egui::Response) {
+    let card = |ui: &mut egui::Ui, title: &str, body: &str| {
+        let text = format!("{title}\n\n{body}");
+        ui.add(
+            egui::Button::new(egui::RichText::new(text).size(14.0))
+                .min_size(egui::vec2(290.0, 140.0)),
+        )
+    };
+
+    let new = card(
+        ui,
+        "🚀 Neues Projekt",
+        "Bilder ordnen, kalibrieren,\nausrichten und stapeln.\nDer Assistent erklärt jeden Schritt.",
+    );
+    let cont = card(
+        ui,
+        "▶ Projekt fortsetzen",
+        "Ein begonnenes Projekt öffnen\nund dort weitermachen,\nwo du aufgehört hast.",
+    );
+    (new, cont)
+}
+
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum Screen {
     Welcome,
@@ -354,28 +378,7 @@ impl App {
             });
 
             ui.horizontal(|ui| {
-                let card = |ui: &mut egui::Ui, title: &str, body: &str| {
-                    ui.group(|ui| {
-                        ui.set_min_width(260.0);
-                        ui.set_min_height(130.0);
-                        ui.vertical(|ui| {
-                            ui.heading(title);
-                            ui.label(body);
-                        });
-                    })
-                    .response
-                };
-
-                let new = card(
-                    ui,
-                    "🚀 Neues Projekt",
-                    "Bilder ordnen, kalibrieren, ausrichten und stapeln. Der Assistent erklärt jeden Schritt.",
-                );
-                let cont = card(
-                    ui,
-                    "▶ Projekt fortsetzen",
-                    "Ein bereits begonnenes Projekt öffnen und dort weitermachen, wo du aufgehört hast.",
-                );
+                let (new, cont) = welcome_cards(ui);
                 if new.clicked() {
                     self.screen = Screen::NewProject;
                     self.error = None;
@@ -681,5 +684,70 @@ impl eframe::App for App {
             Screen::NewProject => self.new_project_screen(ctx),
             Screen::Wizard => self.wizard_screen(ctx),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    fn input_with_click(pos: Option<egui::Pos2>) -> egui::RawInput {
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(900.0, 650.0),
+        ));
+        if let Some(pos) = pos {
+            input.events = vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                },
+            ];
+        }
+        input
+    }
+
+    /// Regressionstest: die Startkarten müssen echte, klickbare Buttons sein.
+    /// Früher wurde `ui.group()` verwendet, dessen Response nie `clicked()` liefert.
+    #[test]
+    fn welcome_cards_reagieren_auf_klick() {
+        let ctx = egui::Context::default();
+        let captured = Arc::new(Mutex::new(None));
+        let c1 = captured.clone();
+
+        let _ = ctx.run(input_with_click(None), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let (new, cont) = welcome_cards(ui);
+                *c1.lock().unwrap() = Some((new.rect, cont.rect));
+            });
+        });
+
+        let (new_rect, _) = captured.lock().unwrap().unwrap();
+        let center = new_rect.center();
+
+        let clicked = Arc::new(Mutex::new(false));
+        let c2 = clicked.clone();
+        let _ = ctx.run(input_with_click(Some(center)), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let (new, _) = welcome_cards(ui);
+                *c2.lock().unwrap() = new.clicked();
+            });
+        });
+
+        assert!(
+            *clicked.lock().unwrap(),
+            "Der Button 'Neues Projekt' muss anklickbar sein"
+        );
     }
 }
