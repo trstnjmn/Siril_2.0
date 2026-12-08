@@ -23,13 +23,13 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1180.0, 780.0])
             .with_min_inner_size([860.0, 620.0])
-            .with_title("Sril Guide – Astro-Stacking Assistent")
+            .with_title("Siril Guide – Astro-Stacking Assistent")
             .with_icon(window_icon().unwrap_or_else(|| egui::IconData::default())),
         ..Default::default()
     };
 
     eframe::run_native(
-        "Sril Guide",
+        "Siril Guide",
         options,
         Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
     )

@@ -114,7 +114,7 @@ impl App {
                     [96, 96],
                     img.as_raw(),
                 );
-                cc.egui_ctx.load_texture("sril-logo", color, egui::TextureOptions::default())
+                cc.egui_ctx.load_texture("siril-logo", color, egui::TextureOptions::default())
             });
 
         Self {
@@ -319,7 +319,7 @@ impl App {
                         ui.add(egui::Image::new((id, egui::vec2(22.0, 22.0))));
                     }
                     ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("Sril Guide").strong().size(17.0));
+                        ui.label(egui::RichText::new("Siril Guide").strong().size(17.0));
                         ui.label(
                             egui::RichText::new(t.app_subtitle)
                                 .size(10.0)
