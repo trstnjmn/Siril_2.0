@@ -26,6 +26,15 @@ pub fn all_steps(lang: Language) -> Vec<StepDef> {
         .collect()
 }
 
+/// Pfade mit Leerzeichen müssen im Siril-Script in Anführungszeichen stehen.
+fn quote_dir(dir: &str) -> String {
+    if dir.contains(' ') || dir.contains('(') {
+        format!("\"{dir}\"")
+    } else {
+        dir.to_string()
+    }
+}
+
 /// Erzeugt die exakten siril-cli-Befehle für einen Schritt.
 /// Die Syntax orientiert sich an den offiziellen Skripten scripts/OSC_Preprocessing.ssf
 /// und scripts/Mono_Preprocessing.ssf von Siril 1.4.
@@ -37,22 +46,15 @@ pub fn commands_for(id: StepId, project: &Project, settings: &Settings) -> Vec<S
 
     match id {
         StepId::Convert => {
-            for (dir, base) in [
-                ("biases", "bias"),
-                ("flats", "flat"),
-                ("darks", "dark"),
-                ("lights", "light"),
-            ] {
-                let present = match base {
-                    "bias" => project.has_bias,
-                    "flat" => project.has_flat,
-                    "dark" => project.has_dark,
-                    _ => true,
-                };
-                if !present {
-                    continue;
-                }
-                out.push(format!("cd {}", dir));
+            let series: [(Option<&str>, &str); 4] = [
+                (project.bias_dir.as_deref(), "bias"),
+                (project.flat_dir.as_deref(), "flat"),
+                (project.dark_dir.as_deref(), "dark"),
+                (Some(project.light_dir.as_str()), "light"),
+            ];
+            for (dir, base) in series {
+                let Some(dir) = dir else { continue };
+                out.push(format!("cd {}", quote_dir(dir)));
                 out.push(format!("convert {} -out=../process", base));
                 out.push("cd ..".to_string());
             }
@@ -162,6 +164,10 @@ mod tests {
             flat_count: if flat { 20 } else { 0 },
             dark_count: if dark { 20 } else { 0 },
             light_count: 60,
+            bias_dir: bias.then_some("biases".to_string()),
+            flat_dir: flat.then_some("flats".to_string()),
+            dark_dir: dark.then_some("darks".to_string()),
+            light_dir: "lights".to_string(),
         }
     }
 

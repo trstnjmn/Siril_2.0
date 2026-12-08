@@ -3,6 +3,7 @@ mod backend;
 mod fits;
 mod i18n;
 mod ui;
+mod update;
 mod workflow;
 
 /// Fenster-Icon aus dem mitgelieferten Logo (im Binary eingebettet).
@@ -19,6 +20,21 @@ fn window_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
+    // Helper-Modus für selbstständige Updates: Binary ersetzen und neu starten.
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 4 && args[1] == "--apply-update" {
+        let _ = update::apply_update(std::path::Path::new(&args[2]), std::path::Path::new(&args[3]));
+        return Ok(());
+    }
+    if args.len() >= 2 && args[1] == "--check-cli" {
+        let settings = workflow::model::Settings::load();
+        match backend::detect::find_siril_cli(settings.siril_cli.as_deref()) {
+            Ok(path) => println!("siril-cli gefunden: {}", path.display()),
+            Err(error) => println!("siril-cli nicht gefunden: {error}"),
+        }
+        return Ok(());
+    }
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1180.0, 780.0])

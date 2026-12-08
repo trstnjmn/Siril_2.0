@@ -102,10 +102,27 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
   Schritt-Erklärungen; Auswahl wird gespeichert
 - **Integrierter Installations-Guide:** erkennt Linux, Windows oder macOS und zeigt
   die passenden Download-Links und Paketmanager-Befehle für Siril 1.4.5
+- **Update-Prüfung:** fragt GitHub-Releases ab, lädt das Binary für das eigene System
+  und installiert es über einen kleinen Helper automatisch (Einstellungen → Updates)
+- **Auto-Erkennung von siril-cli:** sucht PATH, typische Installationsorte und
+  AppImages; ein AppImage-Pfad im Feld `siril-cli` wird automatisch extrahiert
 - Integrierter Ordnerwähler (plattformunabhängig, ohne zusätzliche GUI-Abhängigkeit)
 - Vorschau des FITS-Ergebnisses (BITPIX 16/-32/-64, Graustufen/RGB)
 - Projektstand wird als `siril-guide.json` im Projektordner gespeichert
 - Einstellungen unter `~/.siril-guide/config.json` (bzw. `%USERPROFILE%` auf Windows)
+
+## CI und fertige Binaries
+
+`.github/workflows/build.yml` baut bei jedem Push und Pull Request vier Artefakte:
+
+- `siril-guide-linux-x86_64`
+- `siril-guide-windows-x86_64.exe`
+- `siril-guide-macos-x86_64`
+- `siril-guide-macos-aarch64`
+
+Beim Push eines `v*`-Tags werden diese Dateien automatisch als GitHub-Release
+veröffentlicht. Für die Update-Prüfung in der App einfach `owner/repo` des GitHub-
+Repositories im Feld **Updates** eintragen.
 
 ## Tests
 

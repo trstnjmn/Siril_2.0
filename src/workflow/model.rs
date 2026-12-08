@@ -87,22 +87,44 @@ pub struct Project {
     pub flat_count: usize,
     pub dark_count: usize,
     pub light_count: usize,
+    /// Tatsächlich gefundene Ordner (relative Pfade) – es können auch
+    /// `bias/`, `Darks/` oder `DWARF_RAW_.../` sein.
+    pub bias_dir: Option<String>,
+    pub flat_dir: Option<String>,
+    pub dark_dir: Option<String>,
+    pub light_dir: String,
 }
 
 impl Project {
     /// Erkennt automatisch, welche Bildserien im Projektordner liegen.
+    /// Unterstützt `biases/` genauso wie `bias/`, `Darks/` oder `flat/` und
+    /// durchsucht Unterordner rekursiv.
     pub fn discover(root: PathBuf, camera: CameraKind, target_name: String) -> Result<Self> {
         if !root.is_dir() {
             anyhow::bail!("Der Ordner existiert nicht: {}", root.display());
         }
-        let bias_count = count_images(&root.join("biases"));
-        let flat_count = count_images(&root.join("flats"));
-        let dark_count = count_images(&root.join("darks"));
-        let light_count = count_images(&root.join("lights"));
+        let bias_dir = find_series_dir(&root, &["biases", "bias", "biasframes"]);
+        let flat_dir = find_series_dir(&root, &["flats", "flat", "flatframes"]);
+        let dark_dir = find_series_dir(&root, &["darks", "dark", "darkframes"]);
+        let light_dir = find_light_dir(&root, &[&bias_dir, &flat_dir, &dark_dir]);
+
+        let bias_count = bias_dir
+            .as_ref()
+            .map(|d| count_images(&root.join(d)))
+            .unwrap_or(0);
+        let flat_count = flat_dir
+            .as_ref()
+            .map(|d| count_images(&root.join(d)))
+            .unwrap_or(0);
+        let dark_count = dark_dir
+            .as_ref()
+            .map(|d| count_images(&root.join(d)))
+            .unwrap_or(0);
+        let light_count = count_images(&root.join(&light_dir));
 
         if light_count == 0 {
             anyhow::bail!(
-                "Keine Aufnahmen gefunden. Erwartet werden Bilder im Ordner 'lights'."
+                "Keine Aufnahmen gefunden. Erwartet werden Bilder in einem Unterordner (z. B. lights/ oder DWARF_RAW_.../)."
             );
         }
 
@@ -122,6 +144,10 @@ impl Project {
             flat_count,
             dark_count,
             light_count,
+            bias_dir,
+            flat_dir,
+            dark_dir,
+            light_dir,
         })
     }
 
@@ -183,25 +209,113 @@ impl Project {
     }
 }
 
-pub fn count_images(dir: &Path) -> usize {
-    if !dir.is_dir() {
-        return 0;
+/// Sucht einen der bekannten Namen für Bias/Flat/Dark im Projektordner.
+pub fn find_series_dir(root: &Path, names: &[&str]) -> Option<String> {
+    let entries = fs::read_dir(root).ok()?;
+    for entry in entries.filter_map(Result::ok) {
+        if !entry.path().is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if names.iter().any(|n| name == *n) {
+            return Some(entry.file_name().to_string_lossy().to_string());
+        }
     }
-    fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter(|e| {
-                    e.path().is_file()
-                        && e.path()
+    None
+}
+
+/// Findet den Ordner mit den Light-Aufnahmen. Bevorzugt Namen mit "light",
+/// sonst den Unterordner mit den meisten Bilddateien.
+pub fn find_light_dir(root: &Path, excluded: &[&Option<String>]) -> String {
+    let Ok(entries) = fs::read_dir(root) else {
+        return "lights".to_string();
+    };
+    let mut best: Option<(String, usize)> = None;
+    for entry in entries.filter_map(Result::ok) {
+        if !entry.path().is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if excluded.iter().any(|x| x.as_deref() == Some(name.as_str())) {
+            continue;
+        }
+        let count = count_images(&entry.path());
+        if count == 0 {
+            continue;
+        }
+        let preferred = name.to_ascii_lowercase().contains("light");
+        let score = count + if preferred { 1_000_000 } else { 0 };
+        if best.as_ref().map(|(_, s)| score > *s).unwrap_or(true) {
+            best = Some((name, score));
+        }
+    }
+    best.map(|(name, _)| name).unwrap_or_else(|| "lights".to_string())
+}
+
+/// Zählt Bilddateien rekursiv (bis Tiefe 4), z. B. auch in `bias/cam_0/`.
+pub fn count_images(dir: &Path) -> usize {
+    fn walk(dir: &Path, depth: u32) -> usize {
+        if depth > 4 || !dir.is_dir() {
+            return 0;
+        }
+        fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| {
+                        let path = entry.path();
+                        if path.is_dir() {
+                            walk(&path, depth + 1)
+                        } else if path
                             .extension()
                             .and_then(|x| x.to_str())
-                            .map(|ext| is_image_extension(ext))
+                            .map(is_image_extension)
                             .unwrap_or(false)
-                })
-                .count()
-        })
-        .unwrap_or(0)
+                        {
+                            1
+                        } else {
+                            0
+                        }
+                    })
+                    .sum()
+            })
+            .unwrap_or(0)
+    }
+    walk(dir, 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn erkennt_andere_ordnernamen_und_unterordner() {
+        let root = std::env::temp_dir().join(format!(
+            "siril-guide-projekt-test-{}",
+            std::process::id()
+        ));
+        for dir in ["bias/cam_0", "flat/cam_1", "Darks/tele", "DWARF_RAW_TELE_M 42"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        for (dir, name) in [
+            ("bias/cam_0", "b.fit"),
+            ("flat/cam_1", "f.fit"),
+            ("Darks/tele", "d.fit"),
+            ("DWARF_RAW_TELE_M 42", "l.fit"),
+        ] {
+            fs::write(root.join(dir).join(name), b"dummy").unwrap();
+        }
+
+        let project = Project::discover(root.clone(), CameraKind::Osc, "M 42".into()).unwrap();
+        assert_eq!(project.bias_dir.as_deref(), Some("bias"));
+        assert_eq!(project.flat_dir.as_deref(), Some("flat"));
+        assert_eq!(project.dark_dir.as_deref(), Some("Darks"));
+        assert_eq!(project.light_dir, "DWARF_RAW_TELE_M 42");
+        assert_eq!(project.bias_count, 1);
+        assert_eq!(project.light_count, 1);
+
+        fs::remove_dir_all(root).ok();
+    }
 }
 
 pub fn is_image_extension(ext: &str) -> bool {
@@ -226,6 +340,8 @@ pub struct Settings {
     pub dark_mode: bool,
     #[serde(default)]
     pub language: Language,
+    #[serde(default)]
+    pub update_repo: String,
 }
 
 fn default_dark() -> bool {
@@ -244,6 +360,7 @@ impl Default for Settings {
             last_project: None,
             dark_mode: false,
             language: Language::De,
+            update_repo: String::new(),
         }
     }
 }

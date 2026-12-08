@@ -6,8 +6,10 @@ use crate::fits;
 use crate::i18n::{strings, Strings};
 use crate::ui::folder_picker::{home_dir, FolderPicker};
 use crate::ui::theme;
+use crate::update::{self, UpdateInfo};
+use std::sync::mpsc::{channel, Receiver};
 use crate::workflow::model::{
-    count_images, CameraKind, Project, Settings, StepId, StepStatus,
+    count_images, find_light_dir, find_series_dir, CameraKind, Project, Settings, StepId, StepStatus,
 };
 use crate::workflow::steps::{all_steps, build_script, commands_for};
 
@@ -42,6 +44,12 @@ enum Screen {
     InstallGuide,
 }
 
+enum UpdateResult {
+    Found(UpdateInfo),
+    UpToDate,
+    Error(String),
+}
+
 pub struct App {
     screen: Screen,
     project: Option<Project>,
@@ -65,11 +73,17 @@ pub struct App {
     result_info: String,
     error: Option<String>,
     notice: Option<String>,
+
+    update_repo_text: String,
+    update_status: String,
+    update_result: Option<UpdateInfo>,
+    update_rx: Option<Receiver<UpdateResult>>,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let settings = Settings::load();
+        let update_repo_text = settings.update_repo.clone();
         theme::apply(&cc.egui_ctx, settings.dark_mode);
         let mut project = None;
         if let Some(root) = settings.last_project.clone() {
@@ -137,6 +151,10 @@ impl App {
             result_info: String::new(),
             error: None,
             notice: None,
+            update_repo_text,
+            update_status: String::new(),
+            update_result: None,
+            update_rx: None,
         }
     }
 
@@ -296,6 +314,79 @@ impl App {
                 self.result_info = format!("Keine Vorschau: {e}");
                 self.result_texture = None;
             }
+        }
+    }
+
+    fn check_update(&mut self) {
+        if self.update_rx.is_some() {
+            return;
+        }
+        self.update_result = None;
+        self.update_status = strings(self.settings.language)
+            .update_checking
+            .to_string();
+        let repo = self.update_repo_text.clone();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let result = match update::check(&repo) {
+                Ok(Some(info)) => UpdateResult::Found(info),
+                Ok(None) => UpdateResult::UpToDate,
+                Err(e) => UpdateResult::Error(e.to_string()),
+            };
+            let _ = tx.send(result);
+        });
+        self.update_rx = Some(rx);
+    }
+
+    fn install_update(&mut self) {
+        let Some(info) = self.update_result.clone() else {
+            return;
+        };
+        self.update_status = strings(self.settings.language)
+            .update_installing
+            .to_string();
+        match update::download(&info).and_then(|path| update::install(&path)) {
+            Ok(()) => {
+                // Der Helper startet die neue Version automatisch.
+                std::process::exit(0);
+            }
+            Err(e) => self.error = Some(e.to_string()),
+        }
+    }
+
+    fn poll_update(&mut self, ctx: &egui::Context) {
+        let message = self
+            .update_rx
+            .as_ref()
+            .map(|rx| rx.try_recv());
+
+        match message {
+            Some(Ok(result)) => {
+                self.update_rx = None;
+                let t = strings(self.settings.language);
+                match result {
+                    UpdateResult::Found(info) => {
+                        self.update_status = fill(t.update_available, &info.version);
+                        self.update_result = Some(info);
+                    }
+                    UpdateResult::UpToDate => {
+                        self.update_status = t.update_none.to_string();
+                        self.update_result = None;
+                    }
+                    UpdateResult::Error(e) => {
+                        self.update_status.clear();
+                        self.error = Some(e);
+                        self.update_result = None;
+                    }
+                }
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
+                self.update_rx = None;
+            }
+            None | Some(Err(std::sync::mpsc::TryRecvError::Empty)) => {}
+        }
+        if self.update_rx.is_some() {
+            ctx.request_repaint();
         }
     }
 
@@ -642,13 +733,21 @@ impl App {
             ui.add_space(14.0);
             theme::section_title(ui, "📷", t.found_title);
             let root = std::path::PathBuf::from(&self.root_text);
+            let bias_dir = find_series_dir(&root, &["biases", "bias", "biasframes"]);
+            let flat_dir = find_series_dir(&root, &["flats", "flat", "flatframes"]);
+            let dark_dir = find_series_dir(&root, &["darks", "dark", "darkframes"]);
+            let light_dir = find_light_dir(&root, &[&bias_dir, &flat_dir, &dark_dir]);
             let series = [
-                ("Bias", "biases", count_images(&root.join("biases"))),
-                ("Flat", "flats", count_images(&root.join("flats"))),
-                ("Dark", "darks", count_images(&root.join("darks"))),
-                ("Light", "lights", count_images(&root.join("lights"))),
+                ("Bias", bias_dir.clone()),
+                ("Flat", flat_dir.clone()),
+                ("Dark", dark_dir.clone()),
+                ("Light", Some(light_dir.clone())),
             ];
-            for (name, dir, count) in series {
+            for (name, dir) in series {
+                let count = dir
+                    .as_ref()
+                    .map(|d| count_images(&root.join(d)))
+                    .unwrap_or(0);
                 ui.horizontal(|ui| {
                     let color = if count > 0 {
                         theme::SUCCESS
@@ -657,7 +756,7 @@ impl App {
                     };
                     theme::pill(ui, &format!("{name}: {count}"), color);
                     ui.label(
-                        egui::RichText::new(dir)
+                        egui::RichText::new(dir.as_deref().unwrap_or("-"))
                             .size(11.0)
                             .color(theme::MUTED),
                     );
@@ -668,6 +767,38 @@ impl App {
                     .size(11.0)
                     .color(theme::MUTED),
             );
+
+            ui.add_space(14.0);
+            theme::card(ui, |ui| {
+                theme::section_title(ui, "⬆", t.update_title);
+                ui.horizontal(|ui| {
+                    ui.label(t.update_repo_label);
+                    if ui.text_edit_singleline(&mut self.update_repo_text).changed() {
+                        self.settings.update_repo = self.update_repo_text.clone();
+                        self.persist();
+                    }
+                });
+                ui.label(
+                    egui::RichText::new(t.update_hint)
+                        .size(11.0)
+                        .color(theme::MUTED),
+                );
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui.add(theme::secondary_button(t.update_check_btn)).clicked() {
+                        self.check_update();
+                    }
+                    if self.update_result.is_some()
+                        && ui.add(theme::primary_button(t.update_install_btn)).clicked()
+                    {
+                        self.install_update();
+                    }
+                });
+                if !self.update_status.is_empty() {
+                    ui.add_space(4.0);
+                    ui.label(&self.update_status);
+                }
+            });
 
             ui.add_space(14.0);
             ui.horizontal(|ui| {
@@ -942,6 +1073,7 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_job(ctx);
+        self.poll_update(ctx);
         self.top_bar(ctx);
         self.side_panel(ctx);
         self.log_panel(ctx);
