@@ -1,3 +1,4 @@
+use crate::fits;
 use crate::i18n::Language;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -245,7 +246,26 @@ fn stage_series(root: &Path, source: Option<&str>, base: &str) -> Result<usize> 
     let Some(source) = source else {
         return Ok(0);
     };
-    let images = collect_images(&root.join(source), 0);
+    let all_images = collect_images(&root.join(source), 0);
+
+    // Siril kann nur Bilder gleicher Größe stapeln. Wir behalten die größte
+    // Gruppe mit identischer Auflösung und verwerfen den Rest.
+    let mut groups: std::collections::HashMap<Option<(usize, usize)>, Vec<PathBuf>> =
+        std::collections::HashMap::new();
+    for image in all_images {
+        let size = fits::dimensions(&image).or_else(|| {
+            image::image_dimensions(&image)
+                .ok()
+                .map(|(w, h)| (w as usize, h as usize))
+        });
+        groups.entry(size).or_default().push(image);
+    }
+    let images = groups
+        .into_iter()
+        .max_by_key(|(size, files)| (files.len(), size.map(|(w, _)| w).unwrap_or(0)))
+        .map(|(_, files)| files)
+        .unwrap_or_default();
+
     for (index, image) in images.iter().enumerate() {
         let extension = image
             .extension()
@@ -286,7 +306,12 @@ pub fn find_light_dir(root: &Path, excluded: &[&Option<String>]) -> String {
             continue;
         }
         let name = entry.file_name().to_string_lossy().to_string();
-        if excluded.iter().any(|x| x.as_deref() == Some(name.as_str())) {
+        let lower = name.to_ascii_lowercase();
+        if excluded.iter().any(|x| x.as_deref() == Some(name.as_str()))
+            || lower == "process"
+            || lower == "masters"
+            || lower.starts_with('.')
+        {
             continue;
         }
         let count = count_images(&entry.path());

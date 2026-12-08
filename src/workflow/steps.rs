@@ -53,10 +53,15 @@ pub fn commands_for(id: StepId, project: &Project, settings: &Settings) -> Vec<S
         }
         StepId::Bias => {
             out.push("cd process".to_string());
-            out.push(format!(
-                "stack bias {} -nonorm -out=../masters/bias_stacked",
-                reject
-            ));
+            if project.bias_count <= 1 {
+                out.push("load bias_00001".to_string());
+                out.push("save ../masters/bias_stacked".to_string());
+            } else {
+                out.push(format!(
+                    "stack bias {} -nonorm -out=../masters/bias_stacked",
+                    reject
+                ));
+            }
             out.push("cd ..".to_string());
         }
         StepId::Flat => {
@@ -64,18 +69,28 @@ pub fn commands_for(id: StepId, project: &Project, settings: &Settings) -> Vec<S
             if project.has_bias {
                 out.push("calibrate flat -bias=../masters/bias_stacked".to_string());
             }
-            out.push(format!(
-                "stack pp_flat {} -norm=mul -out=../masters/pp_flat_stacked",
-                reject
-            ));
+            if project.flat_count <= 1 {
+                out.push("load pp_flat_00001".to_string());
+                out.push("save ../masters/pp_flat_stacked".to_string());
+            } else {
+                out.push(format!(
+                    "stack pp_flat {} -norm=mul -out=../masters/pp_flat_stacked",
+                    reject
+                ));
+            }
             out.push("cd ..".to_string());
         }
         StepId::Dark => {
             out.push("cd process".to_string());
-            out.push(format!(
-                "stack dark {} -nonorm -out=../masters/dark_stacked",
-                reject
-            ));
+            if project.dark_count <= 1 {
+                out.push("load dark_00001".to_string());
+                out.push("save ../masters/dark_stacked".to_string());
+            } else {
+                out.push(format!(
+                    "stack dark {} -nonorm -out=../masters/dark_stacked",
+                    reject
+                ));
+            }
             out.push("cd ..".to_string());
         }
         StepId::Calibrate => {
@@ -284,6 +299,27 @@ mod tests {
                 "save ../M_31_final",
                 "cd ..",
             ])
+        );
+    }
+
+    #[test]
+    fn einzelnes_bild_wird_geladen_statt_gestackt() {
+        let mut p = project(CameraKind::Osc, true, true, true);
+        p.bias_count = 1;
+        p.flat_count = 1;
+        p.dark_count = 1;
+        let settings = Settings::default();
+        assert_eq!(
+            commands_for(StepId::Bias, &p, &settings)[1],
+            "load bias_00001"
+        );
+        assert_eq!(
+            commands_for(StepId::Flat, &p, &settings)[2],
+            "load pp_flat_00001"
+        );
+        assert_eq!(
+            commands_for(StepId::Dark, &p, &settings)[1],
+            "load dark_00001"
         );
     }
 
