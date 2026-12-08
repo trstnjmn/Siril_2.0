@@ -121,8 +121,8 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
 - `siril-guide-macos-aarch64`
 
 Beim Push eines `v*`-Tags werden diese Dateien automatisch als GitHub-Release
-veröffentlicht. Für die Update-Prüfung in der App einfach `owner/repo` des GitHub-
-Repositories im Feld **Updates** eintragen.
+veröffentlicht. Die Update-Prüfung ist bereits auf `trstnjmn/Siril_2.0` voreingestellt;
+bei Bedarf kann im Feld **Updates** ein anderes `owner/repo` eingetragen werden.
 
 ## Tests
 

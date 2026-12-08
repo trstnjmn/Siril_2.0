@@ -360,7 +360,7 @@ impl Default for Settings {
             last_project: None,
             dark_mode: false,
             language: Language::De,
-            update_repo: String::new(),
+            update_repo: "trstnjmn/Siril_2.0".to_string(),
         }
     }
 }

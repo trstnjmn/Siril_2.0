@@ -50,6 +50,40 @@ enum UpdateResult {
     Error(String),
 }
 
+#[derive(Clone)]
+struct SeriesScan {
+    root: String,
+    bias: Option<(String, usize)>,
+    flat: Option<(String, usize)>,
+    dark: Option<(String, usize)>,
+    light: (String, usize),
+}
+
+/// Ordner und Bilder werden nur einmal pro Pfad gezählt – nicht bei jedem Frame.
+fn scan_series(root_text: &str) -> SeriesScan {
+    let root = std::path::PathBuf::from(root_text);
+    let bias_dir = find_series_dir(&root, &["biases", "bias", "biasframes"]);
+    let flat_dir = find_series_dir(&root, &["flats", "flat", "flatframes"]);
+    let dark_dir = find_series_dir(&root, &["darks", "dark", "darkframes"]);
+    let light_dir = find_light_dir(&root, &[&bias_dir, &flat_dir, &dark_dir]);
+    SeriesScan {
+        root: root_text.to_string(),
+        bias: bias_dir.map(|d| {
+            let count = count_images(&root.join(&d));
+            (d, count)
+        }),
+        flat: flat_dir.map(|d| {
+            let count = count_images(&root.join(&d));
+            (d, count)
+        }),
+        dark: dark_dir.map(|d| {
+            let count = count_images(&root.join(&d));
+            (d, count)
+        }),
+        light: (light_dir.clone(), count_images(&root.join(light_dir))),
+    }
+}
+
 pub struct App {
     screen: Screen,
     project: Option<Project>,
@@ -78,12 +112,16 @@ pub struct App {
     update_status: String,
     update_result: Option<UpdateInfo>,
     update_rx: Option<Receiver<UpdateResult>>,
+    siril_available: bool,
+    series_scan: Option<SeriesScan>,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let settings = Settings::load();
         let update_repo_text = settings.update_repo.clone();
+        // Nur einmal beim Start suchen – nicht bei jedem Frame.
+        let siril_available = detect::find_siril_cli(settings.siril_cli.as_deref()).is_ok();
         theme::apply(&cc.egui_ctx, settings.dark_mode);
         let mut project = None;
         if let Some(root) = settings.last_project.clone() {
@@ -155,6 +193,8 @@ impl App {
             update_status: String::new(),
             update_result: None,
             update_rx: None,
+            siril_available,
+            series_scan: None,
         }
     }
 
@@ -163,7 +203,7 @@ impl App {
         if self.settings.demo_mode {
             return (theme::SUCCESS, t.status_demo);
         }
-        if detect::find_siril_cli(self.settings.siril_cli.as_deref()).is_ok() {
+        if self.siril_available {
             (theme::SUCCESS, t.status_ready)
         } else {
             (theme::DANGER, t.status_missing)
@@ -690,6 +730,10 @@ impl App {
                             } else {
                                 Some(std::path::PathBuf::from(self.siril_text.trim()))
                             };
+                            self.siril_available = detect::find_siril_cli(
+                                self.settings.siril_cli.as_deref(),
+                            )
+                            .is_ok();
                             self.persist();
                         }
                         if ui.add(theme::secondary_button(t.search_btn)).clicked() {
@@ -697,6 +741,7 @@ impl App {
                                 Ok(p) => {
                                     self.siril_text = p.display().to_string();
                                     self.settings.siril_cli = Some(p);
+                                    self.siril_available = true;
                                     self.persist();
                                 }
                                 Err(e) => self.error = Some(e.to_string()),
@@ -730,24 +775,27 @@ impl App {
                 });
             });
 
+            // Nur neu scannen, wenn sich der Pfad geändert hat.
+            if self
+                .series_scan
+                .as_ref()
+                .map(|scan| scan.root != self.root_text)
+                .unwrap_or(true)
+            {
+                self.series_scan = Some(scan_series(&self.root_text));
+            }
+            let scan = self.series_scan.clone().unwrap();
+
             ui.add_space(14.0);
             theme::section_title(ui, "📷", t.found_title);
-            let root = std::path::PathBuf::from(&self.root_text);
-            let bias_dir = find_series_dir(&root, &["biases", "bias", "biasframes"]);
-            let flat_dir = find_series_dir(&root, &["flats", "flat", "flatframes"]);
-            let dark_dir = find_series_dir(&root, &["darks", "dark", "darkframes"]);
-            let light_dir = find_light_dir(&root, &[&bias_dir, &flat_dir, &dark_dir]);
             let series = [
-                ("Bias", bias_dir.clone()),
-                ("Flat", flat_dir.clone()),
-                ("Dark", dark_dir.clone()),
-                ("Light", Some(light_dir.clone())),
+                ("Bias", scan.bias.clone()),
+                ("Flat", scan.flat.clone()),
+                ("Dark", scan.dark.clone()),
+                ("Light", Some(scan.light.clone())),
             ];
-            for (name, dir) in series {
-                let count = dir
-                    .as_ref()
-                    .map(|d| count_images(&root.join(d)))
-                    .unwrap_or(0);
+            for (name, entry) in series {
+                let (dir, count) = entry.unwrap_or_else(|| ("-".to_string(), 0));
                 ui.horizontal(|ui| {
                     let color = if count > 0 {
                         theme::SUCCESS
@@ -756,7 +804,7 @@ impl App {
                     };
                     theme::pill(ui, &format!("{name}: {count}"), color);
                     ui.label(
-                        egui::RichText::new(dir.as_deref().unwrap_or("-"))
+                        egui::RichText::new(dir)
                             .size(11.0)
                             .color(theme::MUTED),
                     );
@@ -806,6 +854,7 @@ impl App {
                     self.screen = Screen::Welcome;
                 }
                 if ui.add(theme::primary_button(t.start_btn)).clicked() {
+                    let root = std::path::PathBuf::from(&self.root_text);
                     match Project::discover(root.clone(), self.camera, self.target.clone()) {
                         Ok(project) => {
                             self.project = Some(project);
