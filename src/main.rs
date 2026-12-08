@@ -19,7 +19,7 @@ fn window_icon() -> Option<egui::IconData> {
     })
 }
 
-const BUILD_TAG: &str = "2026-12-08-one-click-fullwidth";
+const BUILD_TAG: &str = "2026-12-08-tweaks-fullwidth-row";
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();

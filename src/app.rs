@@ -492,45 +492,41 @@ impl App {
 
             let mut reload = false;
             theme::card(ui, |ui| {
-                theme::section_title(ui, "🎛", t.viewer_params);
                 ui.horizontal(|ui| {
-                    let response = ui.add(
-                        egui::Slider::new(&mut self.viewer_params.background, 0.0..=0.40)
-                            .text(t.viewer_background),
+                    theme::section_title(ui, "🎛", t.viewer_params);
+                    ui.label(
+                        egui::RichText::new("Hintergrund abziehen · gemeinsame Skala · Gamma · Sättigung · RGB")
+                            .size(10.0)
+                            .color(theme::MUTED),
                     );
-                    reload |= response.drag_stopped();
-                    let response = ui.add(
-                        egui::Slider::new(&mut self.viewer_params.highlight, 0.70..=1.0)
-                            .text(t.viewer_highlight),
-                    );
-                    reload |= response.drag_stopped();
                 });
-                ui.horizontal(|ui| {
-                    let response = ui.add(
-                        egui::Slider::new(&mut self.viewer_params.gamma, 0.5..=3.0)
-                            .text(t.viewer_gamma),
-                    );
-                    reload |= response.drag_stopped();
-                    let response = ui.add(
-                        egui::Slider::new(&mut self.viewer_params.saturation, 0.0..=2.0)
-                            .text(t.viewer_saturation),
-                    );
-                    reload |= response.drag_stopped();
-                    if ui.add(theme::secondary_button(t.viewer_reset)).clicked() {
-                        self.viewer_params = Stretch::default();
-                        reload = true;
-                    }
-                });
-                ui.horizontal(|ui| {
-                    for (index, label) in [t.viewer_red, t.viewer_green, t.viewer_blue]
-                        .iter()
-                        .enumerate()
-                    {
-                        let response = ui.add(
-                            egui::Slider::new(&mut self.viewer_params.channel_gains[index], 0.0..=2.0)
-                                .text(*label),
+                ui.columns(7, |columns| {
+                    let specs: [(f32, f32, f32, &str); 7] = [
+                        (0.0, 0.40, self.viewer_params.background, t.viewer_background),
+                        (0.70, 1.0, self.viewer_params.highlight, t.viewer_highlight),
+                        (0.5, 3.0, self.viewer_params.gamma, t.viewer_gamma),
+                        (0.0, 2.0, self.viewer_params.saturation, t.viewer_saturation),
+                        (0.0, 2.0, self.viewer_params.channel_gains[0], t.viewer_red),
+                        (0.0, 2.0, self.viewer_params.channel_gains[1], t.viewer_green),
+                        (0.0, 2.0, self.viewer_params.channel_gains[2], t.viewer_blue),
+                    ];
+                    for (index, (min, max, value, label)) in specs.iter().enumerate() {
+                        let mut current = *value;
+                        let response = columns[index].add(
+                            egui::Slider::new(&mut current, *min..=*max)
+                                .text(*label)
+                                .show_value(true),
                         );
-                        reload |= response.drag_stopped();
+                        if response.drag_stopped() {
+                            match index {
+                                0 => self.viewer_params.background = current,
+                                1 => self.viewer_params.highlight = current,
+                                2 => self.viewer_params.gamma = current,
+                                3 => self.viewer_params.saturation = current,
+                                n => self.viewer_params.channel_gains[n - 4] = current,
+                            }
+                            reload = true;
+                        }
                     }
                 });
             });

@@ -111,7 +111,7 @@ pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 }
 
 pub fn card_with_fill(ui: &mut Ui, fill: Option<Color32>, add: impl FnOnce(&mut Ui)) {
-    ui.set_width(ui.available_width());
+    let full_width = ui.available_width();
     let base = if ui.visuals().dark_mode {
         Color32::from_rgb(40, 45, 55)
     } else {
@@ -130,7 +130,10 @@ pub fn card_with_fill(ui: &mut Ui, fill: Option<Color32>, add: impl FnOnce(&mut 
         },
         ..Default::default()
     };
-    frame.show(ui, add);
+    frame.show(ui, |ui| {
+        ui.set_min_width((full_width - 40.0).max(120.0));
+        add(ui);
+    });
 }
 
 pub fn subtle_border(ui: &Ui) -> Color32 {
