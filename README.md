@@ -119,15 +119,13 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
 
 ## CI und fertige Binaries
 
-`.github/workflows/build.yml` baut bei jedem Push und Pull Request vier Artefakte:
+.github/workflows/build.yml` baut bei jedem Push und Pull Request zwei Artefakte:
 
 - `siril-guide-linux-x86_64`
 - `siril-guide-windows-x86_64.exe`
-- `siril-guide-macos-x86_64`
-- `siril-guide-macos-aarch64`
 
 Beim Push eines `v*`-Tags werden diese Dateien automatisch als GitHub-Release
-veröffentlicht – dort kannst du auch Windows- und macOS-Binaries herunterladen:
+veröffentlicht – dort kannst du auch die Windows-Binary herunterladen:
 
 **Downloads:** [GitHub Releases](https://github.com/trstnjmn/Siril_2.0/releases/latest)
 
