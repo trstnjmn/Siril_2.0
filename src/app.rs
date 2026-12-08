@@ -17,7 +17,7 @@ fn welcome_cards(ui: &mut egui::Ui) -> (egui::Response, egui::Response) {
         let text = format!("{title}\n\n{body}");
         ui.add(
             egui::Button::new(egui::RichText::new(text).size(14.0))
-                .fill(theme::ACCENT_SOFT)
+                .fill(theme::soft_fill(ui))
                 .rounding(egui::Rounding::same(12.0))
                 .min_size(egui::vec2(290.0, 140.0)),
         )
@@ -424,7 +424,6 @@ impl App {
 
     fn welcome_screen(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            theme::space_background(ui);
 
             ui.vertical_centered(|ui| {
                 ui.add_space(32.0);
@@ -510,7 +509,6 @@ impl App {
         }
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            theme::space_background(ui);
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("🛰").size(26.0));
                 ui.vertical(|ui| {
@@ -665,7 +663,6 @@ impl App {
         let id = def.id;
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            theme::space_background(ui);
             theme::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     theme::pill(
@@ -785,7 +782,8 @@ impl App {
         let error = self.error.clone();
         if let Some(err) = error {
             ui.add_space(8.0);
-            theme::card_with_fill(ui, Some(Color32::from_rgb(72, 28, 38)), |ui| {
+            let danger = theme::danger_fill(ui);
+            theme::card_with_fill(ui, Some(danger), |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("⚠").color(theme::DANGER));
                     ui.colored_label(theme::DANGER, &err);
@@ -798,7 +796,8 @@ impl App {
         let notice = self.notice.clone();
         if let Some(text) = notice {
             ui.add_space(8.0);
-            theme::card_with_fill(ui, Some(Color32::from_rgb(20, 58, 52)), |ui| {
+            let success = theme::success_fill(ui);
+            theme::card_with_fill(ui, Some(success), |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("✦").color(theme::SUCCESS));
                     ui.colored_label(theme::SUCCESS, &text);

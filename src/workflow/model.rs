@@ -224,7 +224,7 @@ pub struct Settings {
 }
 
 fn default_dark() -> bool {
-    true
+    false
 }
 
 impl Default for Settings {
@@ -237,7 +237,7 @@ impl Default for Settings {
             flip: true,
             stretch: true,
             last_project: None,
-            dark_mode: true,
+            dark_mode: false,
         }
     }
 }

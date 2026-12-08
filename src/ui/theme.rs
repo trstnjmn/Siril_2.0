@@ -1,18 +1,16 @@
-//! Design-System für Siril Guide.
-//! Farben, Abstände und wiederkehrende Widgets an einem Ort, damit die Oberfläche
-//! auf allen drei Plattformen identisch und modern aussieht.
+//! Design-System für Siril Guide: neutrale, kontrastreiche Oberfläche mit
+//! dezenten Astro-Akzenten (Nebula-Violett/Cyan, Aurora-Grün, Sternengold).
 
 use egui::{Color32, Context, Frame, Margin, Response, Rounding, Stroke, Ui, Vec2};
 
-// Astro-Palette: tiefer Nachthimmel, Nebula-Violett, Aurora-Grün, Sternengold.
-pub const ACCENT: Color32 = Color32::from_rgb(129, 140, 248);
-pub const ACCENT_HOVER: Color32 = Color32::from_rgb(158, 166, 255);
+pub const ACCENT: Color32 = Color32::from_rgb(99, 102, 214);
 pub const ACCENT_SOFT: Color32 = Color32::from_rgb(49, 46, 129);
-pub const CYAN: Color32 = Color32::from_rgb(94, 234, 212);
-pub const SUCCESS: Color32 = Color32::from_rgb(52, 211, 153);
-pub const WARNING: Color32 = Color32::from_rgb(251, 191, 36);
-pub const DANGER: Color32 = Color32::from_rgb(248, 113, 113);
-pub const MUTED: Color32 = Color32::from_rgb(148, 163, 184);
+pub const CYAN: Color32 = Color32::from_rgb(14, 116, 114);
+pub const SUCCESS: Color32 = Color32::from_rgb(22, 128, 92);
+pub const WARNING: Color32 = Color32::from_rgb(161, 98, 7);
+pub const DANGER: Color32 = Color32::from_rgb(190, 55, 62);
+// Mittelton, der auf hellem und dunklem Grund lesbar bleibt.
+pub const MUTED: Color32 = Color32::from_rgb(100, 112, 132);
 
 pub fn apply(ctx: &Context, dark: bool) {
     let mut visuals = if dark {
@@ -22,19 +20,28 @@ pub fn apply(ctx: &Context, dark: bool) {
     };
 
     if dark {
-        visuals.window_fill = Color32::from_rgb(10, 14, 28);
-        visuals.panel_fill = Color32::from_rgb(14, 19, 36);
-        visuals.extreme_bg_color = Color32::from_rgb(8, 11, 24);
-        visuals.widgets.noninteractive.bg_fill = Color32::from_rgb(20, 26, 46);
-        visuals.widgets.inactive.bg_fill = Color32::from_rgb(28, 35, 60);
-        visuals.widgets.hovered.bg_fill = Color32::from_rgb(40, 50, 82);
-        visuals.widgets.hovered.fg_stroke.color = ACCENT_HOVER;
-        visuals.widgets.active.bg_fill = ACCENT_SOFT;
+        // Neutrales Dunkelgrau statt tiefblauem Nachthimmel.
+        visuals.window_fill = Color32::from_rgb(26, 29, 36);
+        visuals.panel_fill = Color32::from_rgb(32, 36, 44);
+        visuals.extreme_bg_color = Color32::from_rgb(20, 23, 29);
+        visuals.widgets.noninteractive.bg_fill = Color32::from_rgb(38, 43, 52);
+        visuals.widgets.inactive.bg_fill = Color32::from_rgb(47, 53, 64);
+        visuals.widgets.hovered.bg_fill = Color32::from_rgb(60, 68, 82);
+        visuals.widgets.active.bg_fill = Color32::from_rgb(70, 76, 130);
+        visuals.widgets.noninteractive.fg_stroke.color = Color32::from_rgb(206, 213, 224);
     } else {
-        visuals.widgets.active.bg_fill = ACCENT;
+        // Helles, ruhiges Grau mit klar dunklem Text.
+        visuals.window_fill = Color32::from_rgb(242, 245, 250);
+        visuals.panel_fill = Color32::from_rgb(255, 255, 255);
+        visuals.extreme_bg_color = Color32::from_rgb(236, 240, 246);
+        visuals.widgets.noninteractive.bg_fill = Color32::from_rgb(255, 255, 255);
+        visuals.widgets.inactive.bg_fill = Color32::from_rgb(234, 238, 245);
+        visuals.widgets.hovered.bg_fill = Color32::from_rgb(220, 227, 239);
+        visuals.widgets.active.bg_fill = Color32::from_rgb(214, 220, 250);
+        visuals.widgets.noninteractive.fg_stroke.color = Color32::from_rgb(40, 48, 62);
     }
 
-    visuals.selection.bg_fill = ACCENT_SOFT;
+    visuals.selection.bg_fill = Color32::from_rgb(210, 216, 248);
     visuals.selection.stroke = Stroke::new(1.0_f32, ACCENT);
     visuals.hyperlink_color = ACCENT;
     visuals.widgets.inactive.rounding = Rounding::same(8.0);
@@ -49,11 +56,11 @@ pub fn apply(ctx: &Context, dark: bool) {
     style.spacing.scroll.bar_width = 9.0;
     style.text_styles.insert(
         egui::TextStyle::Body,
-        egui::FontId::proportional(14.0),
+        egui::FontId::proportional(15.0),
     );
     style.text_styles.insert(
         egui::TextStyle::Heading,
-        egui::FontId::proportional(22.0),
+        egui::FontId::proportional(23.0),
     );
     style.text_styles.insert(
         egui::TextStyle::Button,
@@ -61,51 +68,37 @@ pub fn apply(ctx: &Context, dark: bool) {
     );
     style.text_styles.insert(
         egui::TextStyle::Small,
-        egui::FontId::proportional(11.0),
+        egui::FontId::proportional(12.0),
     );
     style.text_styles.insert(
         egui::TextStyle::Monospace,
-        egui::FontId::monospace(12.0),
+        egui::FontId::monospace(13.0),
     );
     ctx.set_style(style);
 }
 
-/// Zeichnet einen dezenten Sternenhimmel-Hintergrund mit Nebula-Schleiern.
-/// Deterministisch, damit die Sterne bei jedem Frame an gleicher Position stehen.
-pub fn space_background(ui: &mut Ui) {
-    if !ui.visuals().dark_mode {
-        return;
+/// Sanfte Füllfarbe für sekundäre Karten/Buttons, je nach Modus.
+pub fn soft_fill(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        ACCENT_SOFT
+    } else {
+        Color32::from_rgb(226, 230, 250)
     }
-    let rect = ui.max_rect();
-    let painter = ui.painter();
-    let side = rect.width().min(rect.height());
+}
 
-    for (fx, fy, radius, color, alpha) in [
-        (0.12, 0.18, 0.55, ACCENT, 16),
-        (0.88, 0.78, 0.50, CYAN, 11),
-        (0.60, 0.05, 0.40, ACCENT, 9),
-    ] {
-        painter.circle_filled(
-            egui::pos2(rect.min.x + rect.width() * fx, rect.min.y + rect.height() * fy),
-            radius * side,
-            Color32::from_rgba_premultiplied(color.r(), color.g(), color.b(), alpha),
-        );
+pub fn danger_fill(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(72, 28, 38)
+    } else {
+        Color32::from_rgb(255, 235, 236)
     }
+}
 
-    let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
-    let mut next = || {
-        seed = seed
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (seed >> 11) as f64 / u64::MAX as f64
-    };
-
-    for _ in 0..160 {
-        let x = rect.min.x + next() as f32 * rect.width();
-        let y = rect.min.y + next() as f32 * rect.height();
-        let size = 0.5 + next() as f32 * 1.2;
-        let alpha = 45 + (next() * 130.0) as u8;
-        painter.circle_filled(egui::pos2(x, y), size, Color32::from_white_alpha(alpha));
+pub fn success_fill(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(20, 58, 52)
+    } else {
+        Color32::from_rgb(230, 248, 240)
     }
 }
 
@@ -115,11 +108,10 @@ pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 }
 
 pub fn card_with_fill(ui: &mut Ui, fill: Option<Color32>, add: impl FnOnce(&mut Ui)) {
-    let visuals = ui.visuals();
-    let base = if visuals.dark_mode {
-        Color32::from_rgb(22, 29, 50)
+    let base = if ui.visuals().dark_mode {
+        Color32::from_rgb(40, 45, 55)
     } else {
-        Color32::from_rgb(248, 250, 255)
+        Color32::from_rgb(255, 255, 255)
     };
     let frame = Frame {
         inner_margin: Margin::same(16.0),
@@ -127,10 +119,10 @@ pub fn card_with_fill(ui: &mut Ui, fill: Option<Color32>, add: impl FnOnce(&mut 
         fill: fill.unwrap_or(base),
         stroke: Stroke::new(1.0_f32, subtle_border(ui)),
         shadow: egui::epaint::Shadow {
-            offset: Vec2::new(0.0, 4.0),
-            blur: 12.0,
+            offset: Vec2::new(0.0, 3.0),
+            blur: 8.0,
             spread: 0.0,
-            color: Color32::from_black_alpha(35),
+            color: Color32::from_black_alpha(25),
         },
         ..Default::default()
     };
@@ -139,9 +131,9 @@ pub fn card_with_fill(ui: &mut Ui, fill: Option<Color32>, add: impl FnOnce(&mut 
 
 pub fn subtle_border(ui: &Ui) -> Color32 {
     if ui.visuals().dark_mode {
-        Color32::from_rgb(44, 54, 86)
+        Color32::from_rgb(62, 69, 82)
     } else {
-        Color32::from_rgb(214, 222, 238)
+        Color32::from_rgb(215, 222, 233)
     }
 }
 
@@ -180,7 +172,7 @@ pub fn pill(ui: &mut Ui, text: &str, color: Color32) -> Response {
 /// Abschnittsüberschrift mit Icon.
 pub fn section_title(ui: &mut Ui, icon: &str, title: &str) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(icon).size(17.0));
+        ui.label(egui::RichText::new(icon).size(16.0));
         ui.label(egui::RichText::new(title).strong().size(15.0));
     });
 }
