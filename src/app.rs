@@ -108,10 +108,10 @@ impl App {
             .ok()
             .map(|img| {
                 let img = img
-                    .resize_exact(96, 54, image::imageops::FilterType::Lanczos3)
+                    .resize_exact(96, 96, image::imageops::FilterType::Lanczos3)
                     .to_rgba8();
                 let color = egui::ColorImage::from_rgba_unmultiplied(
-                    [96, 54],
+                    [96, 96],
                     img.as_raw(),
                 );
                 cc.egui_ctx.load_texture("sril-logo", color, egui::TextureOptions::default())
@@ -316,7 +316,7 @@ impl App {
                 let t = strings(self.settings.language);
                 ui.horizontal(|ui| {
                     if let Some(id) = logo_id {
-                        ui.add(egui::Image::new((id, egui::vec2(26.0, 15.0))));
+                        ui.add(egui::Image::new((id, egui::vec2(22.0, 22.0))));
                     }
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new("Sril Guide").strong().size(17.0));
@@ -466,7 +466,7 @@ impl App {
             ui.vertical_centered(|ui| {
                 ui.add_space(16.0);
                 if let Some(id) = logo_id {
-                    ui.add(egui::Image::new((id, egui::vec2(132.0, 74.0))));
+                    ui.add(egui::Image::new((id, egui::vec2(88.0, 88.0))));
                     ui.add_space(10.0);
                 }
                 ui.label(
