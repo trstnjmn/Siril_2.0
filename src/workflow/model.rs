@@ -1,3 +1,4 @@
+use crate::i18n::Language;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -12,10 +13,12 @@ pub enum CameraKind {
 }
 
 impl CameraKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            CameraKind::Osc => "Farbkamera (OSC / Bayer)",
-            CameraKind::Mono => "Monokamera",
+    pub fn label(self, lang: Language) -> &'static str {
+        match (self, lang) {
+            (CameraKind::Osc, Language::De) => "Farbkamera (OSC / Bayer)",
+            (CameraKind::Mono, Language::De) => "Monokamera",
+            (CameraKind::Osc, Language::En) => "Color camera (OSC / Bayer)",
+            (CameraKind::Mono, Language::En) => "Mono camera",
         }
     }
 }
@@ -221,6 +224,8 @@ pub struct Settings {
     pub last_project: Option<PathBuf>,
     #[serde(default = "default_dark")]
     pub dark_mode: bool,
+    #[serde(default)]
+    pub language: Language,
 }
 
 fn default_dark() -> bool {
@@ -238,6 +243,7 @@ impl Default for Settings {
             stretch: true,
             last_project: None,
             dark_mode: false,
+            language: Language::De,
         }
     }
 }

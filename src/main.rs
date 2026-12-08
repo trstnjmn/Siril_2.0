@@ -1,6 +1,7 @@
 mod app;
 mod backend;
 mod fits;
+mod i18n;
 mod ui;
 mod workflow;
 

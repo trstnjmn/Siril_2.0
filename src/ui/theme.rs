@@ -54,6 +54,8 @@ pub fn apply(ctx: &Context, dark: bool) {
     style.spacing.button_padding = Vec2::new(14.0, 8.0);
     style.spacing.window_margin = Margin::same(16.0);
     style.spacing.scroll.bar_width = 9.0;
+    // Labels sollen nicht wie Textfelder einen I-Beam-Cursor anzeigen.
+    style.interaction.selectable_labels = false;
     style.text_styles.insert(
         egui::TextStyle::Body,
         egui::FontId::proportional(15.0),

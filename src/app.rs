@@ -3,6 +3,7 @@ use eframe::egui::{self, Color32, TextureHandle};
 
 use crate::backend::{detect, runner};
 use crate::fits;
+use crate::i18n::{strings, Strings};
 use crate::ui::folder_picker::{home_dir, FolderPicker};
 use crate::ui::theme;
 use crate::workflow::model::{
@@ -12,7 +13,7 @@ use crate::workflow::steps::{all_steps, build_script, commands_for};
 
 /// Die beiden Startkarten als echte Buttons.
 /// `ui.group()` liefert nur eine hover-Response – `clicked()` wäre dort immer false.
-fn welcome_cards(ui: &mut egui::Ui) -> (egui::Response, egui::Response) {
+fn welcome_cards(ui: &mut egui::Ui, t: &Strings) -> (egui::Response, egui::Response) {
     let card = |ui: &mut egui::Ui, title: &str, body: &str| {
         let text = format!("{title}\n\n{body}");
         ui.add(
@@ -23,17 +24,14 @@ fn welcome_cards(ui: &mut egui::Ui) -> (egui::Response, egui::Response) {
         )
     };
 
-    let new = card(
-        ui,
-        "🚀 Neues Projekt",
-        "Bilder ordnen, kalibrieren,\nausrichten und stapeln.\nDer Assistent erklärt jeden Schritt.",
-    );
-    let cont = card(
-        ui,
-        "▶ Projekt fortsetzen",
-        "Ein begonnenes Projekt öffnen\nund dort weitermachen,\nwo du aufgehört hast.",
-    );
+    let new = card(ui, t.new_card_title, t.new_card_body);
+    let cont = card(ui, t.cont_card_title, t.cont_card_body);
     (new, cont)
+}
+
+/// Ersetzt "{}" in einem übersetzten Template (Rust erlaubt keine format!-Strings).
+fn fill(template: &str, value: &str) -> String {
+    template.replacen("{}", value, 1)
 }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
@@ -41,6 +39,7 @@ enum Screen {
     Welcome,
     NewProject,
     Wizard,
+    InstallGuide,
 }
 
 pub struct App {
@@ -127,13 +126,14 @@ impl App {
     }
 
     fn siril_status(&self) -> (Color32, &'static str) {
+        let t = strings(self.settings.language);
         if self.settings.demo_mode {
-            return (Color32::from_rgb(110, 200, 140), "Demo-Modus aktiv");
+            return (theme::SUCCESS, t.status_demo);
         }
         if detect::find_siril_cli(self.settings.siril_cli.as_deref()).is_ok() {
-            (Color32::from_rgb(110, 200, 140), "siril-cli bereit")
+            (theme::SUCCESS, t.status_ready)
         } else {
-            (Color32::from_rgb(230, 110, 110), "siril-cli nicht gefunden")
+            (theme::DANGER, t.status_missing)
         }
     }
 
@@ -160,7 +160,7 @@ impl App {
             return;
         };
         if self.job.is_some() {
-            self.notice = Some("Ein Schritt läuft noch – bitte warten.".to_string());
+            self.notice = Some(strings(self.settings.language).notice_busy.to_string());
             return;
         }
 
@@ -172,14 +172,16 @@ impl App {
         self.error = None;
 
         if self.settings.demo_mode {
-            self.log
-                .push_str("[Demo] Simulierter Lauf – es wurde kein Siril gestartet.\n");
+            let t = strings(self.settings.language);
+            self.log.push_str(t.demo_log_start);
+            self.log.push('\n');
             for command in &commands {
                 self.log.push_str(&format!("> {command}\n"));
             }
-            self.log.push_str("[Demo] Schritt erfolgreich abgeschlossen.\n");
+            self.log.push_str(t.demo_log_done);
+            self.log.push('\n');
             self.statuses[self.current_step] = StepStatus::Done;
-            self.notice = Some("Demo-Schritt abgeschlossen.".to_string());
+            self.notice = Some(t.notice_demo_done.to_string());
             self.persist();
             return;
         }
@@ -188,9 +190,10 @@ impl App {
             runner::start(&exe, &project.root, &script, id)
         }) {
             Ok(job) => {
-                self.log.push_str(&format!(
-                    "Starte siril-cli für: {}\n",
-                    all_steps()[self.current_step].title
+                let t = strings(self.settings.language);
+                self.log.push_str(&fill(
+                    t.log_starting,
+                    &all_steps(self.settings.language)[self.current_step].title.to_string(),
                 ));
                 self.job = Some(job);
                 self.statuses[self.current_step] = StepStatus::Running;
@@ -236,13 +239,12 @@ impl App {
                 StepStatus::Failed
             };
             if !success {
-                self.error = Some(
-                    "siril-cli meldete einen Fehler. Bitte die Ausgabe unten prüfen.".to_string(),
-                );
+                self.error = Some(strings(self.settings.language).error_failed.to_string());
             } else {
-                self.notice = Some(format!(
-                    "Schritt {} abgeschlossen.",
-                    all_steps()[idx].title
+                let t = strings(self.settings.language);
+                self.notice = Some(fill(
+                    t.notice_step_done,
+                    &all_steps(self.settings.language)[idx].title.to_string(),
                 ));
                 if idx == StepId::Stack.index() || idx == StepId::Finish.index() {
                     self.result_texture = None;
@@ -295,12 +297,13 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(18.0, 10.0)),
             )
             .show(ctx, |ui| {
+                let t = strings(self.settings.language);
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("✦").size(22.0).color(theme::ACCENT));
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new("Siril Guide").strong().size(17.0));
                         ui.label(
-                            egui::RichText::new("Astro-Stacking Assistent")
+                            egui::RichText::new(t.app_subtitle)
                                 .size(10.0)
                                 .color(theme::MUTED),
                         );
@@ -314,25 +317,37 @@ impl App {
                     theme::pill(ui, text, color);
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let theme_icon = if self.settings.dark_mode { "☀" } else { "🌙" };
-                        if ui.add(theme::secondary_button(theme_icon)).clicked() {
+                        if ui.add(theme::secondary_button(t.install_btn)).clicked() {
+                            self.screen = Screen::InstallGuide;
+                            self.error = None;
+                        }
+                        // Sprache wechseln (DE <-> EN)
+                        let next_lang = self.settings.language.other().label();
+                        if ui.add(theme::secondary_button(next_lang)).clicked() {
+                            self.settings.language = self.settings.language.other();
+                            self.persist();
+                        }
+                        // Dark-Mode explizit mit Text, nicht nur Icon
+                        let theme_label = if self.settings.dark_mode {
+                            t.theme_light
+                        } else {
+                            t.theme_dark
+                        };
+                        if ui.add(theme::secondary_button(theme_label)).clicked() {
                             self.settings.dark_mode = !self.settings.dark_mode;
                             theme::apply(ctx, self.settings.dark_mode);
                             self.persist();
                         }
-                        if ui
-                            .add(theme::secondary_button("⚙ Einstellungen"))
-                            .clicked()
-                        {
+                        if ui.add(theme::secondary_button(t.settings_btn)).clicked() {
                             self.screen = Screen::NewProject;
                             self.error = None;
                         }
                         if self.project.is_some()
-                            && ui.add(theme::secondary_button("🏠 Start")).clicked()
+                            && ui.add(theme::secondary_button(t.home_btn)).clicked()
                         {
                             self.screen = Screen::Welcome;
                         }
-                        if ui.checkbox(&mut self.settings.demo_mode, "Demo").changed() {
+                        if ui.checkbox(&mut self.settings.demo_mode, t.demo_label).changed() {
                             self.persist();
                         }
                     });
@@ -348,10 +363,11 @@ impl App {
             .resizable(false)
             .exact_width(252.0)
             .show(ctx, |ui| {
+                let t = strings(self.settings.language);
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new("DEIN WORKFLOW").strong().size(11.0).color(theme::MUTED));
+                ui.label(egui::RichText::new(t.workflow_title).strong().size(11.0).color(theme::MUTED));
                 ui.add_space(6.0);
-                for (i, def) in all_steps().iter().enumerate() {
+                for (i, def) in all_steps(self.settings.language).iter().enumerate() {
                     let status = self.statuses[i];
                     let selected = self.current_step == i;
                     let color = match status {
@@ -389,7 +405,7 @@ impl App {
                 );
                 ui.add_space(10.0);
                 ui.label(
-                    egui::RichText::new("Klicke auf einen Schritt für die Erklärung.")
+                    egui::RichText::new(t.click_step_hint)
                         .size(11.0)
                         .color(theme::MUTED),
                 );
@@ -401,14 +417,15 @@ impl App {
             return;
         }
         egui::TopBottomPanel::bottom("log").resizable(true).show(ctx, |ui| {
+            let t = strings(self.settings.language);
             ui.horizontal(|ui| {
-                theme::section_title(ui, "⌨", "Siril-Ausgabe");
+                theme::section_title(ui, "⌨", t.log_title);
                 if self.job.is_some() {
                     ui.spinner();
-                    ui.label(egui::RichText::new("läuft …").color(theme::CYAN));
+                    ui.label(egui::RichText::new(t.running_label).color(theme::CYAN));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(theme::secondary_button("Leeren")).clicked() {
+                    if ui.add(theme::secondary_button(t.clear_btn)).clicked() {
                         self.log.clear();
                     }
                 });
@@ -417,54 +434,49 @@ impl App {
                 .stick_to_bottom(true)
                 .max_height(160.0)
                 .show(ui, |ui| {
-                    ui.monospace(&self.log);
+                    // Log absichtlich selectable, damit man es kopieren kann.
+                    ui.add(egui::Label::new(&self.log).selectable(true));
                 });
         });
     }
 
     fn welcome_screen(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
+            let t = strings(self.settings.language);
 
             ui.vertical_centered(|ui| {
-                ui.add_space(32.0);
+                ui.add_space(28.0);
                 ui.label(
-                    egui::RichText::new("✦  ASTRO-STACKING ASSISTENT")
+                    egui::RichText::new(t.eyebrow)
                         .size(12.0)
                         .color(theme::CYAN),
                 );
                 ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new("Willkommen bei Siril Guide")
-                        .size(30.0)
-                        .strong(),
-                );
+                ui.label(egui::RichText::new(t.welcome_title).size(30.0).strong());
                 ui.add_space(6.0);
                 ui.label(
-                    egui::RichText::new(
-                        "Vom Rohbild zum fertigen Himmelsfoto – Schritt für Schritt, ohne Kommandozeile.",
-                    )
-                    .size(14.0)
-                    .color(theme::MUTED),
+                    egui::RichText::new(t.welcome_subtitle)
+                        .size(14.0)
+                        .color(theme::MUTED),
                 );
-                ui.add_space(22.0);
+                ui.add_space(20.0);
             });
 
             theme::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("🌌").size(34.0));
                     ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("Was dich erwartet").strong().size(16.0));
                         ui.label(
-                            "Der Assistent zeigt dir bei jedem Schritt, was passiert und warum. \
-                             Du siehst jederzeit den exakten Siril-Befehl – lernst ihn also ganz nebenbei.",
+                            egui::RichText::new(t.expect_title).strong().size(16.0),
                         );
+                        ui.label(t.expect_body);
                     });
                 });
             });
 
-            ui.add_space(20.0);
+            ui.add_space(18.0);
             ui.horizontal(|ui| {
-                let (new, cont) = welcome_cards(ui);
+                let (new, cont) = welcome_cards(ui, &t);
                 if new.clicked() {
                     self.screen = Screen::NewProject;
                     self.error = None;
@@ -480,29 +492,36 @@ impl App {
                             Err(e) => self.error = Some(e.to_string()),
                         }
                     } else {
-                        self.error = Some("Noch kein Projekt gespeichert.".to_string());
+                        self.error = Some(t.no_project.to_string());
                     }
                 }
             });
 
-            ui.add_space(20.0);
+            ui.add_space(18.0);
             theme::card(ui, |ui| {
                 ui.horizontal(|ui| {
-                    theme::pill(ui, "TIPP", theme::WARNING);
-                    ui.label(
-                        "Siril (mit siril-cli) sollte installiert sein. Ohne Installation kannst du \
-                         oben im Demo-Modus die Oberfläche trotzdem erkunden.",
-                    );
+                    theme::pill(ui, t.tip_label, theme::WARNING);
+                    ui.label(t.tip_body);
                 });
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(t.install_card_body).size(12.0).color(theme::MUTED));
+                if ui
+                    .add(theme::secondary_button(t.install_card_title))
+                    .clicked()
+                {
+                    self.screen = Screen::InstallGuide;
+                    self.error = None;
+                }
             });
             self.show_messages(ui);
         });
     }
 
     fn new_project_screen(&mut self, ctx: &egui::Context) {
+        let t = strings(self.settings.language);
         if self.picker_open {
             if let Some(picker) = self.picker.as_mut() {
-                if let Some(path) = picker.show(ctx, "Projektordner wählen", &mut self.picker_open) {
+                if let Some(path) = picker.show(ctx, t.folder_picker_title, &mut self.picker_open) {
                     self.root_text = path.display().to_string();
                 }
             }
@@ -512,9 +531,9 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("🛰").size(26.0));
                 ui.vertical(|ui| {
-                    ui.label(egui::RichText::new("Neues Projekt einrichten").strong().size(21.0));
+                    ui.label(egui::RichText::new(t.new_project_title).strong().size(21.0));
                     ui.label(
-                        egui::RichText::new("Wähle einen Ordner mit biases/, flats/, darks/ und lights/.")
+                        egui::RichText::new(t.new_project_subtitle)
                             .color(theme::MUTED),
                     );
                 });
@@ -526,30 +545,30 @@ impl App {
                 .num_columns(2)
                 .spacing([12.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label("Projektordner:");
+                    ui.label(t.folder_label);
                     ui.horizontal(|ui| {
                         ui.text_edit_singleline(&mut self.root_text);
-                        if ui.add(theme::secondary_button("📁 Wählen")).clicked() {
+                        if ui.add(theme::secondary_button(t.choose_btn)).clicked() {
                             let start = std::path::PathBuf::from(&self.root_text);
                             let start = if start.is_dir() { start } else { home_dir() };
-                            self.picker = Some(FolderPicker::new(start));
+                            self.picker = Some(FolderPicker::new(start, self.settings.language));
                             self.picker_open = true;
                         }
                     });
                     ui.end_row();
 
-                    ui.label("Kamera:");
+                    ui.label(t.camera_label);
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut self.camera, CameraKind::Osc, CameraKind::Osc.label());
-                        ui.radio_value(&mut self.camera, CameraKind::Mono, CameraKind::Mono.label());
+                        ui.radio_value(&mut self.camera, CameraKind::Osc, CameraKind::Osc.label(self.settings.language));
+                        ui.radio_value(&mut self.camera, CameraKind::Mono, CameraKind::Mono.label(self.settings.language));
                     });
                     ui.end_row();
 
-                    ui.label("Projektname:");
+                    ui.label(t.target_label);
                     ui.text_edit_singleline(&mut self.target);
                     ui.end_row();
 
-                    ui.label("siril-cli:");
+                    ui.label(t.cli_label);
                     ui.horizontal(|ui| {
                         if ui.text_edit_singleline(&mut self.siril_text).changed() {
                             self.settings.siril_cli = if self.siril_text.trim().is_empty() {
@@ -559,7 +578,7 @@ impl App {
                             };
                             self.persist();
                         }
-                        if ui.add(theme::secondary_button("Suchen")).clicked() {
+                        if ui.add(theme::secondary_button(t.search_btn)).clicked() {
                             match detect::find_siril_cli(None) {
                                 Ok(p) => {
                                     self.siril_text = p.display().to_string();
@@ -572,22 +591,22 @@ impl App {
                     });
                     ui.end_row();
 
-                    ui.label("Ausreißer-Ablehnung:");
+                    ui.label(t.rejection_label);
                     ui.horizontal(|ui| {
                         ui.add(egui::DragValue::new(&mut self.settings.reject_low).speed(0.1));
-                        ui.label("untere /");
+                        ui.label(t.lower_label);
                         ui.add(egui::DragValue::new(&mut self.settings.reject_high).speed(0.1));
-                        ui.label("obere Sigma (Standard 3/3)");
+                        ui.label(t.upper_label);
                     });
                     ui.end_row();
 
-                    ui.label("Optionen:");
+                    ui.label(t.options_label);
                     ui.horizontal(|ui| {
-                        if ui.checkbox(&mut self.settings.flip, "Bild drehen").changed() {
+                        if ui.checkbox(&mut self.settings.flip, t.flip_label).changed() {
                             self.persist();
                         }
                         if ui
-                            .checkbox(&mut self.settings.stretch, "Am Ende stretchen")
+                            .checkbox(&mut self.settings.stretch, t.stretch_label)
                             .changed()
                         {
                             self.persist();
@@ -598,7 +617,7 @@ impl App {
             });
 
             ui.add_space(14.0);
-            theme::section_title(ui, "📷", "Gefundene Aufnahmen");
+            theme::section_title(ui, "📷", t.found_title);
             let root = std::path::PathBuf::from(&self.root_text);
             let series = [
                 ("Bias", "biases", count_images(&root.join("biases"))),
@@ -622,17 +641,17 @@ impl App {
                 });
             }
             ui.label(
-                egui::RichText::new("Fehlende Kalibrier-Serien werden automatisch übersprungen.")
+                egui::RichText::new(t.missing_note)
                     .size(11.0)
                     .color(theme::MUTED),
             );
 
             ui.add_space(14.0);
             ui.horizontal(|ui| {
-                if ui.add(theme::secondary_button("⬅ Zurück")).clicked() {
+                if ui.add(theme::secondary_button(t.back_btn)).clicked() {
                     self.screen = Screen::Welcome;
                 }
-                if ui.add(theme::primary_button("🚀 Projekt starten")).clicked() {
+                if ui.add(theme::primary_button(t.start_btn)).clicked() {
                     match Project::discover(root.clone(), self.camera, self.target.clone()) {
                         Ok(project) => {
                             self.project = Some(project);
@@ -658,23 +677,24 @@ impl App {
             self.screen = Screen::Welcome;
             return;
         };
-        let steps = all_steps();
+        let steps = all_steps(self.settings.language);
         let def = &steps[self.current_step];
         let id = def.id;
 
         egui::CentralPanel::default().show(ctx, |ui| {
+            let t = strings(self.settings.language);
             theme::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     theme::pill(
                         ui,
-                        &format!("SCHRITT {}/8", self.current_step + 1),
+                        &fill(t.step_label, &(self.current_step + 1).to_string()),
                         theme::ACCENT,
                     );
                     ui.label(egui::RichText::new(def.title).strong().size(20.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         theme::pill(
                             ui,
-                            &format!("{} Aufnahmen", project.light_count),
+                            &fill(t.frames_label, &(project.light_count).to_string()),
                             theme::CYAN,
                         );
                     });
@@ -685,13 +705,13 @@ impl App {
 
             ui.add_space(10.0);
             theme::card(ui, |ui| {
-                ui.collapsing("❓ Warum ist das wichtig?", |ui| {
+                ui.collapsing(t.why_title, |ui| {
                     ui.label(def.why);
                 });
-                ui.collapsing("📋 Was du brauchst", |ui| {
+                ui.collapsing(t.needs_title, |ui| {
                     ui.label(def.needs);
                 });
-                ui.collapsing("💡 Tipp", |ui| {
+                ui.collapsing(t.tip_title, |ui| {
                     ui.label(def.tip);
                 });
             });
@@ -700,12 +720,12 @@ impl App {
             if !missing.is_empty() && self.current_step < StepId::Calibrate.index() {
                 ui.colored_label(
                     theme::WARNING,
-                    format!("Nicht vorhanden: {}. Diese Schritte kannst du überspringen.", missing.join(", ")),
+                    fill(t.missing_text, &(missing.join(", ").to_string())),
                 );
             }
 
             ui.add_space(10.0);
-            theme::section_title(ui, "⌘", "Befehle, die Siril ausführt");
+            theme::section_title(ui, "⌘", t.commands_title);
             if self.script.is_empty() {
                 self.script = build_script(&commands_for(id, &project, &self.settings));
             }
@@ -718,26 +738,26 @@ impl App {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 let busy = self.job.is_some();
-                let run = ui.add_enabled(!busy, theme::primary_button("▶ Schritt ausführen"));
+                let run = ui.add_enabled(!busy, theme::primary_button(t.run_btn));
                 if run.clicked() {
                     self.run_current_step();
                 }
                 let skip_label = if project.is_optional(id) {
-                    "⏭ Nicht vorhanden – überspringen"
+                    t.skip_optional
                 } else {
-                    "⏭ Überspringen"
+                    t.skip_btn
                 };
                 if ui.add(theme::secondary_button(skip_label)).clicked() {
                     self.skip_current_step();
                 }
                 if self.current_step > 0
-                    && ui.add(theme::secondary_button("⬅ Zurück")).clicked()
+                    && ui.add(theme::secondary_button(t.back_btn)).clicked()
                 {
                     self.current_step -= 1;
                     self.error = None;
                 }
                 if self.current_step + 1 < 8
-                    && ui.add(theme::secondary_button("Weiter ➡")).clicked()
+                    && ui.add(theme::secondary_button(t.next_btn)).clicked()
                 {
                     self.current_step += 1;
                     self.error = None;
@@ -747,9 +767,9 @@ impl App {
             if id == StepId::Stack || id == StepId::Finish {
                 ui.add_space(12.0);
                 theme::card(ui, |ui| {
-                    theme::section_title(ui, "🖼", "Ergebnis");
+                    theme::section_title(ui, "🖼", t.result_title);
                     if self.statuses[StepId::Stack.index()] != StepStatus::Done {
-                        ui.label("Zuerst stapeln – dann erscheint hier die Vorschau.");
+                        ui.label(t.result_wait);
                     } else if let Some(texture) = &self.result_texture {
                         ui.label(&self.result_info);
                         ui.add(
@@ -758,7 +778,7 @@ impl App {
                             ),
                         );
                     } else {
-                        if ui.add(theme::secondary_button("🖼 Ergebnis anzeigen")).clicked() {
+                        if ui.add(theme::secondary_button(t.show_result_btn)).clicked() {
                             self.load_result(ctx);
                         }
                         if !self.result_info.is_empty() {
@@ -767,7 +787,7 @@ impl App {
                     }
                     let out = project.root.join(format!("{}_final.fit", project.safe_name()));
                     ui.label(
-                        egui::RichText::new(format!("Gespeichert als: {}", out.display()))
+                        egui::RichText::new(fill(t.saved_as, &(out.display().to_string())))
                             .size(11.0)
                             .color(theme::MUTED),
                     );
@@ -778,7 +798,93 @@ impl App {
         });
     }
 
+    fn install_guide_screen(&mut self, ctx: &egui::Context) {
+        let t = strings(self.settings.language);
+        let os = std::env::consts::OS;
+        let os_name = match os {
+            "linux" => t.os_linux,
+            "windows" => t.os_windows,
+            "macos" => t.os_macos,
+            other => other,
+        };
+
+        let link = |ui: &mut egui::Ui, label: &str, url: &str| {
+            if ui.add(egui::Link::new(label)).clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+            }
+            ui.label(egui::RichText::new(url).size(10.0).color(theme::MUTED));
+        };
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            theme::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("🌐").size(28.0));
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new(t.install_title).strong().size(21.0));
+                        ui.label(egui::RichText::new(t.install_subtitle).color(theme::MUTED));
+                    });
+                });
+                ui.add_space(8.0);
+                theme::pill(ui, &fill(t.os_detected, &(os_name).to_string()), theme::ACCENT);
+            });
+
+            ui.add_space(14.0);
+
+            match os {
+                "linux" => {
+                    theme::card(ui, |ui| {
+                        theme::section_title(ui, "🐧", t.linux_packages);
+                        ui.monospace("sudo apt install siril     # Debian / Ubuntu");
+                        ui.monospace("sudo dnf install siril     # Fedora");
+                        ui.monospace("sudo pacman -S siril       # Arch");
+                        ui.add_space(10.0);
+                        theme::section_title(ui, "📦", t.linux_appimage);
+                        link(ui, t.open_link, "https://free-astro.org/download/Siril-1.4.5-x86_64.AppImage");
+                        ui.add_space(8.0);
+                        theme::section_title(ui, "🧩", t.linux_flatpak);
+                        ui.monospace("flatpak install flathub org.free_astro.siril");
+                    });
+                }
+                "windows" => {
+                    theme::card(ui, |ui| {
+                        theme::section_title(ui, "🪟", t.windows_setup);
+                        link(ui, t.open_link, "https://free-astro.org/download/siril-1.4.5-ucrt64-setup.exe");
+                        ui.add_space(10.0);
+                        theme::section_title(ui, "📦", t.windows_portable);
+                        link(ui, t.open_link, "https://free-astro.org/download/siril-1.4.5-ucrt64_win.zip");
+                    });
+                }
+                "macos" => {
+                    theme::card(ui, |ui| {
+                        theme::section_title(ui, "🍎", t.macos_intel);
+                        link(ui, t.open_link, "https://free-astro.org/download/siril-1.4.5-x86_64.dmg");
+                        ui.add_space(10.0);
+                        theme::section_title(ui, "🍏", t.macos_apple);
+                        link(ui, t.open_link, "https://free-astro.org/download/siril-1.4.5-arm64.dmg");
+                    });
+                }
+                _ => {
+                    theme::card(ui, |ui| {
+                        link(ui, t.open_link, "https://siril.org/download/");
+                    });
+                }
+            }
+
+            ui.add_space(16.0);
+            ui.horizontal(|ui| {
+                if ui.add(theme::secondary_button(t.back_btn)).clicked() {
+                    self.screen = Screen::Welcome;
+                }
+                if ui.add(theme::secondary_button(t.set_path_btn)).clicked() {
+                    self.screen = Screen::NewProject;
+                }
+            });
+            self.show_messages(ui);
+        });
+    }
+
     fn show_messages(&mut self, ui: &mut egui::Ui) {
+        let t = strings(self.settings.language);
         let error = self.error.clone();
         if let Some(err) = error {
             ui.add_space(8.0);
@@ -789,7 +895,7 @@ impl App {
                     ui.colored_label(theme::DANGER, &err);
                 });
             });
-            if ui.add(theme::secondary_button("Schließen")).clicked() {
+            if ui.add(theme::secondary_button(t.close_btn)).clicked() {
                 self.error = None;
             }
         }
@@ -803,7 +909,7 @@ impl App {
                     ui.colored_label(theme::SUCCESS, &text);
                 });
             });
-            if ui.add(theme::secondary_button("OK")).clicked() {
+            if ui.add(theme::secondary_button(t.ok_btn)).clicked() {
                 self.notice = None;
             }
         }
@@ -820,6 +926,7 @@ impl eframe::App for App {
             Screen::Welcome => self.welcome_screen(ctx),
             Screen::NewProject => self.new_project_screen(ctx),
             Screen::Wizard => self.wizard_screen(ctx),
+            Screen::InstallGuide => self.install_guide_screen(ctx),
         }
     }
 }
@@ -827,6 +934,7 @@ impl eframe::App for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::Language;
     use std::sync::{Arc, Mutex};
 
     fn input_with_click(pos: Option<egui::Pos2>) -> egui::RawInput {
@@ -855,6 +963,18 @@ mod tests {
         input
     }
 
+    #[test]
+    fn de_und_en_sind_verschieden() {
+        assert_ne!(
+            strings(Language::De).welcome_title,
+            strings(Language::En).welcome_title
+        );
+        assert_ne!(
+            all_steps(Language::De)[0].title,
+            all_steps(Language::En)[0].title
+        );
+    }
+
     /// Regressionstest: die Startkarten müssen echte, klickbare Buttons sein.
     /// Früher wurde `ui.group()` verwendet, dessen Response nie `clicked()` liefert.
     #[test]
@@ -865,7 +985,7 @@ mod tests {
 
         let _ = ctx.run(input_with_click(None), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                let (new, cont) = welcome_cards(ui);
+                let (new, cont) = welcome_cards(ui, &strings(crate::i18n::Language::De));
                 *c1.lock().unwrap() = Some((new.rect, cont.rect));
             });
         });
@@ -877,7 +997,7 @@ mod tests {
         let c2 = clicked.clone();
         let _ = ctx.run(input_with_click(Some(center)), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                let (new, _) = welcome_cards(ui);
+                let (new, _) = welcome_cards(ui, &strings(crate::i18n::Language::De));
                 *c2.lock().unwrap() = new.clicked();
             });
         });

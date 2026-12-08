@@ -1,4 +1,5 @@
 use super::model::{Project, Settings, StepId};
+use crate::i18n::{strings, Language};
 
 pub struct StepDef {
     pub id: StepId,
@@ -9,73 +10,20 @@ pub struct StepDef {
     pub tip: &'static str,
 }
 
-pub fn all_steps() -> Vec<StepDef> {
-    vec![
-        StepDef {
-            id: StepId::Convert,
-            title: "Bilder vorbereiten",
-            purpose: "Alle RAW- und FITS-Dateien werden in Sirils Arbeitsformat überführt und im Ordner 'process' sortiert.",
-            why: "Siril rechnet intern mit FITS. Dieser Schritt macht aus deinen Kamera-Dateien nummerierte Bildserien, mit denen alle folgenden Schritte arbeiten können.",
-            needs: "Die vier Ordner biases/, flats/, darks/ und lights/ mit deinen Aufnahmen. Fehlende Serien werden automatisch erkannt und übersprungen.",
-            tip: "Nichts wird gelöscht: Die Originale bleiben in ihren Ordnern. Überspringe diesen Schritt nur, wenn 'process' bereits fertige Serien enthält.",
-        },
-        StepDef {
-            id: StepId::Bias,
-            title: "Master-Bias erzeugen",
-            purpose: "Aus allen Bias-Aufnahmen wird ein einzelnes Referenzbild gebildet.",
-            why: "Bias-Aufnahmen zeigen das elektronische Grundrauschen des Sensors. Ein gemitteltes Master-Bias entfernt es später zuverlässiger als eine einzelne Aufnahme.",
-            needs: "Mindestens 10 Bias-Aufnahmen, gleiche ISO/Gain, gleiche Belichtungszeit (0 s).",
-            tip: "Der Rejektions-Wert verwirft Ausreißer wie kosmische Strahlen. 3/3 ist ein guter Standard für 20+ Aufnahmen.",
-        },
-        StepDef {
-            id: StepId::Flat,
-            title: "Master-Flat erzeugen",
-            purpose: "Die Flat-Aufnahmen werden um das Bias korrigiert und zu einem Master-Flat gestapelt.",
-            why: "Flats korrigieren Staub auf dem Sensor und Vignettierung (dunkle Ecken). Ohne sie bleiben später sichtbare Flecken im Bild.",
-            needs: "Mindestens 10 Flat-Aufnahmen mit gleicher Blende/Beleuchtung und denselben Bias-Bedingungen.",
-            tip: "Falls du keine Bias-Serie hast, erstellt Siril das Flat auch ohne Bias-Korrektur – die Qualität leidet leicht.",
-        },
-        StepDef {
-            id: StepId::Dark,
-            title: "Master-Dark erzeugen",
-            purpose: "Aus allen Dark-Aufnahmen entsteht ein Referenzbild für thermisches Rauschen.",
-            why: "Darks enthalten das Rauschen, das der Sensor durch Wärme erzeugt. Bei warmem Wetter oder langen Belichtungen ist dieser Schritt besonders wichtig.",
-            needs: "Mindestens 10 Dark-Aufnahmen mit identischer Belichtungszeit, ISO/Gain und möglichst gleicher Temperatur.",
-            tip: "Darks und Lights sollten bei ähnlicher Sensor-Temperatur entstanden sein – das ist der häufigste Grund für schlechte Ergebnisse.",
-        },
-        StepDef {
-            id: StepId::Calibrate,
-            title: "Lights kalibrieren",
-            purpose: "Jede einzelne Aufnahme wird um Master-Dark und Master-Flat korrigiert; bei Farbkameras wird zusätzlich debayert.",
-            why: "Hier werden die zuvor erzeugten Korrekturbilder auf deine echten Himmelsaufnahmen angewendet. Danach sind die Bilder bereinigt und aligned-fähig.",
-            needs: "Die Master-Bilder aus den vorherigen Schritten und deine Light-Aufnahmen.",
-            tip: "Bei Farbkameras erkennt der Assistent das automatisch und setzt -cfa -equalize_cfa -debayer. Bei Monokameras bleiben diese Optionen aus.",
-        },
-        StepDef {
-            id: StepId::Register,
-            title: "Sterne ausrichten",
-            purpose: "Siril sucht Sterne in jedem Bild und rechnet alle Aufnahmen auf dasselbe Koordinatensystem.",
-            why: "Die Kamera folgt der Himmelsdrehung, deshalb verschieben sich Sterne zwischen den Aufnahmen. Erst die Registration macht das Stapeln scharf.",
-            needs: "Die kalibrierten Bilder (pp_light).",
-            tip: "Wenn die Registration fehlschlägt: zu wenige Sterne im Bild oder extreme Feldrotation prüfen. Bei kurzen Belichtungen hilft ein helleres Referenzbild.",
-        },
-        StepDef {
-            id: StepId::Stack,
-            title: "Bilder stapeln",
-            purpose: "Alle ausgerichteten Aufnahmen werden zu einem einzigen, rauschaufsummierten Bild verrechnet.",
-            why: "Beim Stapeln heben sich zufällige Rauschsignale heraus, während echte Sterne und Galaxien sich verstärken – das verbessert das Signal-Rausch-Verhältnis.",
-            needs: "Die registrierten Bilder (r_pp_light).",
-            tip: "Die Normierung 'addscale' gleicht Helligkeitsschwankungen zwischen den Aufnahmen aus. Das Ergebnis liegt als 32-Bit-FITS vor.",
-        },
-        StepDef {
-            id: StepId::Finish,
-            title: "Bild fertigstellen",
-            purpose: "Das gestapelte Bild wird optional gedreht, gestretcht und unter dem Projektnamen gespeichert.",
-            why: "Rohdaten aus dem Stacking sind meist dunkel und 'flach'. Ein Stretch macht die schwachen Strukturen sichtbar – ohne die Daten zu zerstören, da das Original erhalten bleibt.",
-            needs: "Das gestapelte Ergebnis (result.fit).",
-            tip: "Der Stretch ist abschaltbar. Profis stretchen lieber später in SIRIL GUI oder in Photoshop – das Original bleibt in process/result.fit erhalten.",
-        },
-    ]
+pub fn all_steps(lang: Language) -> Vec<StepDef> {
+    let texts = strings(lang).steps;
+    StepId::ALL
+        .iter()
+        .zip(texts.iter())
+        .map(|(id, text)| StepDef {
+            id: *id,
+            title: text.title,
+            purpose: text.purpose,
+            why: text.why,
+            needs: text.needs,
+            tip: text.tip,
+        })
+        .collect()
 }
 
 /// Erzeugt die exakten siril-cli-Befehle für einen Schritt.

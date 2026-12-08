@@ -1,3 +1,4 @@
+use crate::i18n::{strings, Language};
 use egui::Window;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,14 +9,16 @@ pub struct FolderPicker {
     current: PathBuf,
     entries: Vec<PathBuf>,
     error: Option<String>,
+    language: Language,
 }
 
 impl FolderPicker {
-    pub fn new(start: PathBuf) -> Self {
+    pub fn new(start: PathBuf, language: Language) -> Self {
         let mut picker = Self {
             current: start,
             entries: Vec::new(),
             error: None,
+            language,
         };
         picker.refresh();
         picker
@@ -48,6 +51,7 @@ impl FolderPicker {
     /// Gibt Some(pfad) zurück, wenn der Nutzer einen Ordner bestätigt hat.
     /// `open` wird auf false gesetzt, sobald das Fenster geschlossen wird.
     pub fn show(&mut self, ctx: &egui::Context, title: &str, open: &mut bool) -> Option<PathBuf> {
+        let t = strings(self.language);
         let mut chosen = None;
         let mut close = false;
         let response = Window::new(title)
@@ -58,7 +62,7 @@ impl FolderPicker {
             .default_height(460.0)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("⬆ Übergeordnet").clicked() {
+                    if ui.button(t.up_btn).clicked() {
                         self.go_up();
                     }
                     ui.label(self.current.display().to_string());
@@ -81,16 +85,16 @@ impl FolderPicker {
                         }
                     }
                     if self.entries.is_empty() && self.error.is_none() {
-                        ui.label("Keine Unterordner vorhanden.");
+                        ui.label(t.no_subfolders);
                     }
                 });
 
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button("Abbrechen").clicked() {
+                    if ui.button(t.cancel_btn).clicked() {
                         close = true;
                     }
-                    if ui.button("✅ Diesen Ordner auswählen").clicked() {
+                    if ui.button(t.select_folder_btn).clicked() {
                         chosen = Some(self.current.clone());
                         close = true;
                     }

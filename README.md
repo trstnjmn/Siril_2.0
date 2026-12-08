@@ -97,7 +97,11 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
 - Live-Ausgabe von `siril-cli` inkl. Abbrechen-Funktion
 - Automatische Erkennung vorhandener Bildserien und Kamera-Typ
 - **Klares Design:** neutraler, kontrastreicher Hintergrund (hell als Standard),
-  dezente Astro-Akzente in Violett/Cyan, oben rechts zwischen hell/dunkel umschaltbar
+  dezente Astro-Akzente in Violett/Cyan, oben rechts explizit zwischen **Hell/Dunkel** umschaltbar
+- **Deutsch / Englisch:** Sprachwechsel oben rechts (DE ⇄ EN), inklusive aller
+  Schritt-Erklärungen; Auswahl wird gespeichert
+- **Integrierter Installations-Guide:** erkennt Linux, Windows oder macOS und zeigt
+  die passenden Download-Links und Paketmanager-Befehle für Siril 1.4.5
 - Integrierter Ordnerwähler (plattformunabhängig, ohne zusätzliche GUI-Abhängigkeit)
 - Vorschau des FITS-Ergebnisses (BITPIX 16/-32/-64, Graustufen/RGB)
 - Projektstand wird als `siril-guide.json` im Projektordner gespeichert
