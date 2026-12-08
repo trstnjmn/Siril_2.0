@@ -3,12 +3,13 @@
 
 use egui::{Color32, Context, Frame, Margin, Response, Rounding, Stroke, Ui, Vec2};
 
-pub const ACCENT: Color32 = Color32::from_rgb(99, 102, 214);
+// Dunkle Akzente, damit weiße Schrift mindestens WCAG AA (4,5:1) erreicht.
+pub const ACCENT: Color32 = Color32::from_rgb(79, 70, 229);
 pub const ACCENT_SOFT: Color32 = Color32::from_rgb(49, 46, 129);
-pub const CYAN: Color32 = Color32::from_rgb(14, 116, 114);
-pub const SUCCESS: Color32 = Color32::from_rgb(22, 128, 92);
-pub const WARNING: Color32 = Color32::from_rgb(161, 98, 7);
-pub const DANGER: Color32 = Color32::from_rgb(190, 55, 62);
+pub const CYAN: Color32 = Color32::from_rgb(8, 96, 94);
+pub const SUCCESS: Color32 = Color32::from_rgb(17, 110, 78);
+pub const WARNING: Color32 = Color32::from_rgb(150, 88, 5);
+pub const DANGER: Color32 = Color32::from_rgb(176, 42, 50);
 // Mittelton, der auf hellem und dunklem Grund lesbar bleibt.
 pub const MUTED: Color32 = Color32::from_rgb(100, 112, 132);
 
@@ -141,6 +142,7 @@ pub fn subtle_border(ui: &Ui) -> Color32 {
 
 /// Primärbutton mit Akzentfarbe.
 pub fn primary_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
+    let text = text.into().color(Color32::WHITE);
     egui::Button::new(text)
         .fill(ACCENT)
         .rounding(Rounding::same(9.0))
@@ -164,7 +166,7 @@ pub fn pill(ui: &mut Ui, text: &str, color: Color32) -> Response {
             rect.center(),
             egui::Align2::CENTER_CENTER,
             text,
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(12.0),
             Color32::WHITE,
         );
     }
@@ -188,8 +190,46 @@ pub fn step_circle(ui: &mut Ui, number: usize, color: Color32) {
             rect.center(),
             egui::Align2::CENTER_CENTER,
             number.to_string(),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(12.0),
             Color32::WHITE,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn luminance(color: Color32) -> f32 {
+        let channel = |v: u8| {
+            let s = v as f32 / 255.0;
+            if s <= 0.04045 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+    }
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let (light, dark) = if luminance(a) > luminance(b) {
+            (luminance(a), luminance(b))
+        } else {
+            (luminance(b), luminance(a))
+        };
+        (light + 0.05) / (dark + 0.05)
+    }
+
+    /// WCAG AA verlangt für normale Schrift mindestens 4,5:1.
+    #[test]
+    fn weisse_schrift_auf_akzenten_ist_lesbar() {
+        for color in [ACCENT, CYAN, SUCCESS, WARNING, DANGER] {
+            let ratio = contrast(Color32::WHITE, color);
+            assert!(
+                ratio >= 4.5,
+                "Weiß auf {color:?} hat nur {ratio:.2}:1 Kontrast"
+            );
+        }
     }
 }
