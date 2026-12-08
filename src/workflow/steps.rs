@@ -185,7 +185,9 @@ pub fn commands_for(id: StepId, project: &Project, settings: &Settings) -> Vec<S
 
 /// Baut ein Siril-Script (SSF) aus den Befehlen.
 pub fn build_script(commands: &[String]) -> String {
-    let mut script = String::from("# Erzeugt von Siril Guide\n");
+    // Siril verlangt die requires-Zeile als erste Zeile, sonst wird das Script
+    // zwar als erfolgreich gemeldet, aber kein Befehl ausgeführt.
+    let mut script = String::from("requires 1.3.4\n# Erzeugt von Siril Guide\n");
     for cmd in commands {
         script.push_str(cmd);
         script.push('\n');
@@ -342,7 +344,8 @@ mod tests {
     #[test]
     fn script_ends_with_close() {
         let script = build_script(&strings(&["cd process", "register pp_light"]));
-        assert!(script.starts_with("# Erzeugt von Siril Guide\n"));
+        assert!(script.starts_with("requires 1.3.4\n"));
+        assert!(script.contains("# Erzeugt von Siril Guide\n"));
         assert!(script.ends_with("cd process\nregister pp_light\nclose\n"));
     }
 }

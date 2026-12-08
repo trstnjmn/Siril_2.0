@@ -31,6 +31,19 @@ Falls `siril-cli` nicht automatisch gefunden wird, kann der Pfad in
 **⚙ Projekt / Einstellungen** manuell gesetzt werden. Für einen ersten Eindruck gibt es
 den **Demo-Modus** – dann werden nur die Befehle angezeigt und Schritte simuliert.
 
+**Tipp für AppImage-Nutzer:** Das AppImage enthält `siril-cli`, aber `AppRun` muss
+mit dem Argument `siril-cli` aufgerufen werden und benötigt `APPDIR`. Ein kleiner
+Wrapper genügt:
+
+```bash
+#!/bin/bash
+export APPDIR=/pfad/zu/squashfs-root
+exec "$APPDIR/AppRun" siril-cli "$@"
+```
+
+Diesen Wrapper als `siril-cli`-Pfad in den Einstellungen eintragen. Das Extrahieren
+geht mit `Siril-1.4.5-x86_64.AppImage --appimage-extract`.
+
 ## Bauen und starten
 
 ```bash

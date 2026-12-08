@@ -44,6 +44,10 @@ pub fn start(siril_cli: &Path, project_root: &Path, script: &str, step: StepId) 
         .with_context(|| format!("Script konnte nicht geschrieben werden: {}", script_path.display()))?;
 
     let mut child = Command::new(siril_cli)
+        // siril-cli setzt sein Arbeitsverzeichnis sonst auf den konfigurierten
+        // Standardordner und ignoriert das Prozess-CWD.
+        .arg("-d")
+        .arg(project_root)
         .arg("-s")
         .arg(&script_path)
         .current_dir(project_root)
