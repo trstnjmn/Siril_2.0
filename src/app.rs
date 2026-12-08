@@ -43,6 +43,7 @@ enum Screen {
     NewProject,
     Wizard,
     InstallGuide,
+    ResultViewer,
 }
 
 enum UpdateResult {
@@ -104,6 +105,8 @@ pub struct App {
     picker_open: bool,
 
     result_texture: Option<TextureHandle>,
+    viewer_texture: Option<TextureHandle>,
+    viewer_info: String,
     logo: Option<TextureHandle>,
     result_info: String,
     error: Option<String>,
@@ -197,6 +200,8 @@ impl App {
             picker: None,
             picker_open: false,
             result_texture: None,
+            viewer_texture: None,
+            viewer_info: String::new(),
             logo,
             result_info: String::new(),
             error: None,
@@ -370,6 +375,67 @@ impl App {
                 self.result_texture = None;
             }
         }
+    }
+
+    /// Lädt das Ergebnis in höherer Auflösung und öffnet die Vollbildansicht.
+    fn open_viewer(&mut self, ctx: &egui::Context) {
+        let Some(project) = &self.project else {
+            return;
+        };
+        let mut path = project.root.join("process/result.fit");
+        if !path.is_file() {
+            path = project.root.join("process/result.fits");
+        }
+        match fits::load_preview(&path, 2400) {
+            Ok((image, info)) => {
+                self.viewer_texture = Some(ctx.load_texture(
+                    "siril-ergebnis-vollbild",
+                    image,
+                    egui::TextureOptions::default(),
+                ));
+                self.viewer_info = info;
+                self.error = None;
+                self.screen = Screen::ResultViewer;
+            }
+            Err(e) => {
+                self.error = Some(e.to_string());
+            }
+        }
+    }
+
+    fn result_viewer(&mut self, ctx: &egui::Context) {
+        let t = strings(self.settings.language);
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(t.viewer_title).strong().size(18.0));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(theme::secondary_button(t.close_btn)).clicked() {
+                        self.screen = Screen::Wizard;
+                    }
+                });
+            });
+            ui.label(
+                egui::RichText::new(&self.viewer_info)
+                    .size(11.0)
+                    .color(theme::MUTED),
+            );
+            ui.separator();
+            if let Some(texture) = &self.viewer_texture {
+                let available = ui.available_size();
+                let size = texture.size_vec2();
+                let scale = (available.x / size.x).min(available.y / size.y);
+                ui.centered_and_justified(|ui| {
+                    ui.add(
+                        egui::Image::new((texture.id(), size * scale))
+                            .maintain_aspect_ratio(true),
+                    );
+                });
+            } else {
+                ui.centered_and_justified(|ui| {
+                    ui.colored_label(theme::WARNING, t.viewer_empty);
+                });
+            }
+        });
     }
 
     fn check_update(&mut self) {
@@ -1003,6 +1069,12 @@ impl App {
                             ui.colored_label(theme::DANGER, &self.result_info);
                         }
                     }
+                    if self.statuses[StepId::Stack.index()] == StepStatus::Done {
+                        ui.add_space(6.0);
+                        if ui.add(theme::secondary_button(t.viewer_open_btn)).clicked() {
+                            self.open_viewer(ctx);
+                        }
+                    }
                     let out = project.root.join(format!("{}_final.fit", project.safe_name()));
                     ui.label(
                         egui::RichText::new(fill(t.saved_as, &(out.display().to_string())))
@@ -1139,6 +1211,14 @@ impl eframe::App for App {
         let frame_start = Instant::now();
         self.poll_job(ctx);
         self.poll_update(ctx);
+        if self.screen == Screen::ResultViewer {
+            self.result_viewer(ctx);
+            if self.profile {
+                // Profiling bleibt auch im Vollbild aktiv.
+                ctx.request_repaint();
+            }
+            return;
+        }
         self.top_bar(ctx);
         self.side_panel(ctx);
         self.log_panel(ctx);
@@ -1147,6 +1227,7 @@ impl eframe::App for App {
             Screen::NewProject => self.new_project_screen(ctx),
             Screen::Wizard => self.wizard_screen(ctx),
             Screen::InstallGuide => self.install_guide_screen(ctx),
+            Screen::ResultViewer => self.result_viewer(ctx),
         }
 
         if self.profile {

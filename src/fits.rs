@@ -166,20 +166,40 @@ pub fn load_preview(path: &Path, max_side: usize) -> Result<(ColorImage, String)
     let ow = (h.width + step - 1) / step;
     let oh = (h.height + step - 1) / step;
 
-    // Robuster Helligkeitsbereich: 0,5 % bis 99,5 % Percentile.
-    let mut samples: Vec<f32> = Vec::new();
+    // Automatische Weißabgleich-Korrektur:
+    // 1) Hintergrund pro Kanal schätzen und abziehen (entfernt den Grünstich).
+    // 2) Gemeinsame Helligkeitsskala für alle Kanäle (erhält die Farben).
+    let mut backgrounds: Vec<f32> = Vec::with_capacity(h.channels);
+    for channel in 0..h.channels {
+        let mut samples: Vec<f32> = Vec::new();
+        for y in (0..h.height).step_by(step) {
+            for x in (0..h.width).step_by(step) {
+                samples.push(planes[channel][y * h.width + x]);
+            }
+        }
+        samples.sort_by(|a, b| a.total_cmp(b));
+        // 20%-Perzentil: robuster als der Mittelwert, aber weniger empfindlich
+        // als 0,5% gegenüber leichten Helligkeitsgradienten.
+        let background = samples.get(samples.len() / 5).copied().unwrap_or(0.0);
+        backgrounds.push(background);
+    }
+
+    let mut highlights: Vec<f32> = Vec::new();
     for y in (0..h.height).step_by(step) {
         for x in (0..h.width).step_by(step) {
-            samples.push(planes[0][y * h.width + x]);
+            let idx = y * h.width + x;
+            let brightest = (0..h.channels)
+                .map(|c| (planes[c][idx] - backgrounds[c]).max(0.0))
+                .fold(0.0_f32, f32::max);
+            highlights.push(brightest);
         }
     }
-    samples.sort_by(|a, b| a.total_cmp(b));
-    let lo = samples.get(samples.len() / 200).copied().unwrap_or(0.0);
-    let hi = samples
-        .get(samples.len() - samples.len() / 200 - 1)
+    highlights.sort_by(|a, b| a.total_cmp(b));
+    let span = highlights
+        .get(highlights.len().saturating_sub(highlights.len() / 200 + 1))
         .copied()
-        .unwrap_or(lo + 1.0);
-    let span = if hi > lo { hi - lo } else { 1.0 };
+        .filter(|v| *v > 0.0)
+        .unwrap_or(1.0);
 
     let mut image = ColorImage::new([ow, oh], Color32::BLACK);
     for oy in 0..oh {
@@ -188,7 +208,7 @@ pub fn load_preview(path: &Path, max_side: usize) -> Result<(ColorImage, String)
             let sy = (oy * step).min(h.height - 1);
             let idx = sy * h.width + sx;
             let pixel = |c: usize| -> u8 {
-                let t = ((planes[c][idx] - lo) / span).clamp(0.0, 1.0);
+                let t = ((planes[c][idx] - backgrounds[c]) / span).clamp(0.0, 1.0);
                 (t.powf(1.0 / 2.2) * 255.0).round() as u8
             };
             let color = if h.channels == 3 {
@@ -261,6 +281,23 @@ mod tests {
         assert!(white.r() > 250 && white.g() > 250 && white.b() > 250);
 
         fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn dump_preview_png() {
+        let Ok(input) = std::env::var("SIRIL_PREVIEW_INPUT") else {
+            return;
+        };
+        let (image, _) = load_preview(Path::new(&input), 1200).unwrap();
+        let mut pixels = Vec::with_capacity(image.pixels.len() * 4);
+        for c in &image.pixels {
+            pixels.extend_from_slice(&[c.r(), c.g(), c.b(), c.a()]);
+        }
+        let rgba = image::RgbaImage::from_raw(image.width() as u32, image.height() as u32, pixels)
+            .unwrap();
+        image::DynamicImage::ImageRgba8(rgba)
+            .save("/tmp/opencode/siril-preview.png")
+            .unwrap();
     }
 
     #[test]
