@@ -8,6 +8,7 @@ use crate::ui::folder_picker::{home_dir, FolderPicker};
 use crate::ui::theme;
 use crate::update::{self, UpdateInfo};
 use std::sync::mpsc::{channel, Receiver};
+use std::time::Instant;
 use crate::workflow::model::{
     count_images, find_light_dir, find_series_dir, CameraKind, Project, Settings, StepId, StepStatus,
 };
@@ -114,6 +115,9 @@ pub struct App {
     update_rx: Option<Receiver<UpdateResult>>,
     siril_available: bool,
     series_scan: Option<SeriesScan>,
+    profile: bool,
+    frame_count: u64,
+    frame_sum_ms: f32,
 }
 
 impl App {
@@ -195,6 +199,9 @@ impl App {
             update_rx: None,
             siril_available,
             series_scan: None,
+            profile: std::env::var_os("SIRIL_GUIDE_PROFILE").is_some(),
+            frame_count: 0,
+            frame_sum_ms: 0.0,
         }
     }
 
@@ -1121,6 +1128,7 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let frame_start = Instant::now();
         self.poll_job(ctx);
         self.poll_update(ctx);
         self.top_bar(ctx);
@@ -1131,6 +1139,22 @@ impl eframe::App for App {
             Screen::NewProject => self.new_project_screen(ctx),
             Screen::Wizard => self.wizard_screen(ctx),
             Screen::InstallGuide => self.install_guide_screen(ctx),
+        }
+
+        if self.profile {
+            let ms = frame_start.elapsed().as_secs_f32() * 1000.0;
+            self.frame_sum_ms += ms;
+            self.frame_count += 1;
+            if self.frame_count % 60 == 0 {
+                eprintln!(
+                    "PROFILE: Durchschnitt {:.2} ms/Frame (UI-Aufbau, ohne GPU), Gründe: {:?}, job: {}, update: {}",
+                    self.frame_sum_ms / 60.0,
+                    ctx.repaint_causes(),
+                    self.job.is_some(),
+                    self.update_rx.is_some()
+                );
+                self.frame_sum_ms = 0.0;
+            }
         }
     }
 }

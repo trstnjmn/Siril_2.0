@@ -26,6 +26,9 @@ fn main() -> eframe::Result<()> {
         let _ = update::apply_update(std::path::Path::new(&args[2]), std::path::Path::new(&args[3]));
         return Ok(());
     }
+    if args.len() >= 2 && args[1] == "--profile" {
+        std::env::set_var("SIRIL_GUIDE_PROFILE", "1");
+    }
     if args.len() >= 2 && args[1] == "--check-cli" {
         let settings = workflow::model::Settings::load();
         match backend::detect::find_siril_cli(settings.siril_cli.as_deref()) {
