@@ -96,6 +96,8 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
 - Jederzeit sichtbarer, exakter Siril-Befehl (Transparenz statt Blackbox)
 - Live-Ausgabe von `siril-cli` inkl. Abbrechen-Funktion
 - Automatische Erkennung vorhandener Bildserien und Kamera-Typ
+- **Astro-Design:** dunkler Sternenhimmel-Hintergrund, Nebula-Violett/Cyan,
+  Aurora-Grün und Sternengold; oben rechts zwischen hell/dunkel umschaltbar
 - Integrierter Ordnerwähler (plattformunabhängig, ohne zusätzliche GUI-Abhängigkeit)
 - Vorschau des FITS-Ergebnisses (BITPIX 16/-32/-64, Graustufen/RGB)
 - Projektstand wird als `siril-guide.json` im Projektordner gespeichert

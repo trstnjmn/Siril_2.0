@@ -219,6 +219,12 @@ pub struct Settings {
     pub flip: bool,
     pub stretch: bool,
     pub last_project: Option<PathBuf>,
+    #[serde(default = "default_dark")]
+    pub dark_mode: bool,
+}
+
+fn default_dark() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -231,6 +237,7 @@ impl Default for Settings {
             flip: true,
             stretch: true,
             last_project: None,
+            dark_mode: true,
         }
     }
 }
