@@ -91,7 +91,11 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
 
 ## Features
 
+- **Ein-Klick-Workflow als Standard:** „⚡ Alles mit einem Klick" führt alle acht
+  Schritte automatisch nacheinander aus; Einzelschritte bleiben optional
 - Schritt-für-Schritt-Assistent mit Statusleiste und Fortschrittsanzeige
+- Vollbild-Ergebnisansicht mit PNG-Download und einstellbaren Stretch-/RGB-Parametern
+  inklusive „Zurücksetzen"
 - Verständliche Erklärungen und Troubleshooting-Hinweise je Schritt
 - Jederzeit sichtbarer, exakter Siril-Befehl (Transparenz statt Blackbox)
 - Live-Ausgabe von `siril-cli` inkl. Abbrechen-Funktion

@@ -119,6 +119,8 @@ pub struct App {
     update_rx: Option<Receiver<UpdateResult>>,
     siril_available: bool,
     series_scan: Option<SeriesScan>,
+    auto_running: bool,
+    auto_index: usize,
     profile: bool,
     frame_count: u64,
     frame_sum_ms: f32,
@@ -215,6 +217,8 @@ impl App {
             update_rx: None,
             siril_available,
             series_scan: None,
+            auto_running: false,
+            auto_index: 0,
             profile: std::env::var_os("SIRIL_GUIDE_PROFILE").is_some(),
             frame_count: 0,
             frame_sum_ms: 0.0,
@@ -279,6 +283,9 @@ impl App {
             self.statuses[self.current_step] = StepStatus::Done;
             self.notice = Some(t.notice_demo_done.to_string());
             self.persist();
+            if self.auto_running {
+                self.advance_auto();
+            }
             return;
         }
 
@@ -336,6 +343,7 @@ impl App {
             };
             if !success {
                 self.error = Some(strings(self.settings.language).error_failed.to_string());
+                self.auto_running = false;
             } else {
                 let t = strings(self.settings.language);
                 self.notice = Some(fill(
@@ -348,6 +356,9 @@ impl App {
                 }
             }
             self.persist();
+            if self.auto_running && success {
+                self.advance_auto();
+            }
         }
 
         if self.job.is_some() {
@@ -464,6 +475,12 @@ impl App {
                     if ui.add(theme::secondary_button(t.viewer_download)).clicked() {
                         self.save_result_png();
                     }
+                    if ui.add(theme::secondary_button(t.viewer_reset)).clicked() {
+                        self.viewer_params = Stretch::default();
+                        self.settings.stretch_params = self.viewer_params;
+                        self.persist();
+                        self.refresh_viewer_texture(ctx);
+                    }
                 });
             });
             ui.label(
@@ -540,6 +557,44 @@ impl App {
             }
             self.show_messages(ui);
         });
+    }
+
+    fn start_auto_run(&mut self) {
+        if self.auto_running || self.job.is_some() {
+            return;
+        }
+        self.auto_running = true;
+        self.auto_index = 0;
+        self.current_step = 0;
+        self.statuses = vec![StepStatus::Todo; 8];
+        self.result_texture = None;
+        self.result_info.clear();
+        self.error = None;
+        self.notice = Some(strings(self.settings.language).auto_running.to_string());
+        self.run_current_step();
+    }
+
+    fn stop_auto_run(&mut self) {
+        self.auto_running = false;
+        self.job = None;
+        if self.statuses[self.current_step] == StepStatus::Running {
+            self.statuses[self.current_step] = StepStatus::Todo;
+        }
+    }
+
+    fn advance_auto(&mut self) {
+        if !self.auto_running {
+            return;
+        }
+        self.auto_index += 1;
+        if self.auto_index >= 8 {
+            self.auto_running = false;
+            self.notice = Some(strings(self.settings.language).auto_done.to_string());
+            return;
+        }
+        self.current_step = self.auto_index;
+        self.notice = Some(strings(self.settings.language).auto_running.to_string());
+        self.run_current_step();
     }
 
     fn check_update(&mut self) {
@@ -1090,6 +1145,18 @@ impl App {
                 });
                 ui.add_space(6.0);
                 ui.label(def.purpose);
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if self.auto_running {
+                        if ui.add(theme::secondary_button(t.auto_stop)).clicked() {
+                            self.stop_auto_run();
+                        }
+                        ui.label(egui::RichText::new(t.auto_running).color(theme::ACCENT));
+                        ui.spinner();
+                    } else if ui.add(theme::primary_button(t.auto_run_btn)).clicked() {
+                        self.start_auto_run();
+                    }
+                });
             });
 
             ui.add_space(10.0);
@@ -1126,8 +1193,8 @@ impl App {
 
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                let busy = self.job.is_some();
-                let run = ui.add_enabled(!busy, theme::primary_button(t.run_btn));
+                let busy = self.job.is_some() || self.auto_running;
+                let run = ui.add_enabled(!busy, theme::secondary_button(t.run_btn));
                 if run.clicked() {
                     self.run_current_step();
                 }
