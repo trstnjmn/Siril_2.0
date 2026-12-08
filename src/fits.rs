@@ -152,8 +152,41 @@ pub fn shape(path: &Path) -> Option<(usize, usize, usize)> {
     Some((header.width, header.height, header.channels))
 }
 
+/// Einstellungen für die automatische Streckung der Vorschau.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Stretch {
+    /// Perzentil für den Schwarzwert (0,0–0,4).
+    pub background: f32,
+    /// Perzentil für den Weißwert (0,7–1,0).
+    pub highlight: f32,
+    /// Gamma: größer = hellere Mitten.
+    pub gamma: f32,
+    /// Farbsättigung (0–2).
+    pub saturation: f32,
+}
+
+impl Default for Stretch {
+    fn default() -> Self {
+        Self {
+            background: 0.20,
+            highlight: 0.995,
+            gamma: 2.2,
+            saturation: 1.0,
+        }
+    }
+}
+
 /// Liest eine FITS-Datei und liefert eine für egui direkt anzeigbare Textur.
 pub fn load_preview(path: &Path, max_side: usize) -> Result<(ColorImage, String)> {
+    load_preview_with(path, max_side, Stretch::default())
+}
+
+/// Wie `load_preview`, aber mit frei einstellbarer Streckung.
+pub fn load_preview_with(
+    path: &Path,
+    max_side: usize,
+    stretch: Stretch,
+) -> Result<(ColorImage, String)> {
     let data = fs::read(path)
         .with_context(|| format!("Datei konnte nicht gelesen werden: {}", path.display()))?;
     let h = parse_header(&data)?;
@@ -180,7 +213,8 @@ pub fn load_preview(path: &Path, max_side: usize) -> Result<(ColorImage, String)
         samples.sort_by(|a, b| a.total_cmp(b));
         // 20%-Perzentil: robuster als der Mittelwert, aber weniger empfindlich
         // als 0,5% gegenüber leichten Helligkeitsgradienten.
-        let background = samples.get(samples.len() / 5).copied().unwrap_or(0.0);
+        let index = (samples.len() as f32 * stretch.background) as usize;
+        let background = samples.get(index.min(samples.len() - 1)).copied().unwrap_or(0.0);
         backgrounds.push(background);
     }
 
@@ -195,8 +229,9 @@ pub fn load_preview(path: &Path, max_side: usize) -> Result<(ColorImage, String)
         }
     }
     highlights.sort_by(|a, b| a.total_cmp(b));
+    let highlight_index = (highlights.len() as f32 * stretch.highlight) as usize;
     let span = highlights
-        .get(highlights.len().saturating_sub(highlights.len() / 200 + 1))
+        .get(highlight_index.min(highlights.len().saturating_sub(1)))
         .copied()
         .filter(|v| *v > 0.0)
         .unwrap_or(1.0);
@@ -207,14 +242,24 @@ pub fn load_preview(path: &Path, max_side: usize) -> Result<(ColorImage, String)
             let sx = (ox * step).min(h.width - 1);
             let sy = (oy * step).min(h.height - 1);
             let idx = sy * h.width + sx;
-            let pixel = |c: usize| -> u8 {
+            let pixel = |c: usize| -> f32 {
                 let t = ((planes[c][idx] - backgrounds[c]) / span).clamp(0.0, 1.0);
-                (t.powf(1.0 / 2.2) * 255.0).round() as u8
+                t.powf(1.0 / stretch.gamma.max(0.1))
             };
             let color = if h.channels == 3 {
-                Color32::from_rgb(pixel(0), pixel(1), pixel(2))
+                let r = pixel(0);
+                let g = pixel(1);
+                let b = pixel(2);
+                let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                let adjust = |v: f32| -> u8 {
+                    (luminance + (v - luminance) * stretch.saturation)
+                        .clamp(0.0, 1.0)
+                        .mul_add(255.0, 0.0)
+                        .round() as u8
+                };
+                Color32::from_rgb(adjust(r), adjust(g), adjust(b))
             } else {
-                let g = pixel(0);
+                let g = (pixel(0) * 255.0).round() as u8;
                 Color32::from_rgb(g, g, g)
             };
             image.pixels[oy * ow + ox] = color;
@@ -288,7 +333,24 @@ mod tests {
         let Ok(input) = std::env::var("SIRIL_PREVIEW_INPUT") else {
             return;
         };
-        let (image, _) = load_preview(Path::new(&input), 1200).unwrap();
+        let params = std::env::var("SIRIL_PREVIEW_PARAMS").ok();
+        let stretch = params
+            .as_deref()
+            .and_then(|v| {
+                let parts: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+                if parts.len() == 4 {
+                    Some(Stretch {
+                        background: parts[0],
+                        highlight: parts[1],
+                        gamma: parts[2],
+                        saturation: parts[3],
+                    })
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default();
+        let (image, _) = load_preview_with(Path::new(&input), 1200, stretch).unwrap();
         let mut pixels = Vec::with_capacity(image.pixels.len() * 4);
         for c in &image.pixels {
             pixels.extend_from_slice(&[c.r(), c.g(), c.b(), c.a()]);

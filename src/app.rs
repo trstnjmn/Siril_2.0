@@ -2,7 +2,7 @@ use anyhow::Result;
 use eframe::egui::{self, Color32, TextureHandle};
 
 use crate::backend::{detect, runner};
-use crate::fits;
+use crate::fits::{self, Stretch};
 use crate::i18n::{strings, Strings};
 use crate::ui::folder_picker::{home_dir, FolderPicker};
 use crate::ui::theme;
@@ -107,6 +107,7 @@ pub struct App {
     result_texture: Option<TextureHandle>,
     viewer_texture: Option<TextureHandle>,
     viewer_info: String,
+    viewer_params: Stretch,
     logo: Option<TextureHandle>,
     result_info: String,
     error: Option<String>,
@@ -127,6 +128,7 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let settings = Settings::load();
         let update_repo_text = settings.update_repo.clone();
+        let viewer_params = settings.stretch_params;
         // Nur einmal beim Start suchen – nicht bei jedem Frame.
         let siril_available = detect::find_siril_cli(settings.siril_cli.as_deref()).is_ok();
         theme::apply(&cc.egui_ctx, settings.dark_mode);
@@ -202,6 +204,7 @@ impl App {
             result_texture: None,
             viewer_texture: None,
             viewer_info: String::new(),
+            viewer_params,
             logo,
             result_info: String::new(),
             error: None,
@@ -360,7 +363,7 @@ impl App {
         if !path.is_file() {
             path = project.root.join("process/result.fits");
         }
-        match fits::load_preview(&path, 1400) {
+        match fits::load_preview_with(&path, 1400, self.viewer_params) {
             Ok((image, info)) => {
                 self.result_texture = Some(ctx.load_texture(
                     "stack-ergebnis",
@@ -377,16 +380,20 @@ impl App {
         }
     }
 
-    /// Lädt das Ergebnis in höherer Auflösung und öffnet die Vollbildansicht.
-    fn open_viewer(&mut self, ctx: &egui::Context) {
-        let Some(project) = &self.project else {
-            return;
-        };
+    fn result_path(&self) -> Option<std::path::PathBuf> {
+        let project = self.project.as_ref()?;
         let mut path = project.root.join("process/result.fit");
         if !path.is_file() {
             path = project.root.join("process/result.fits");
         }
-        match fits::load_preview(&path, 2400) {
+        Some(path)
+    }
+
+    fn refresh_viewer_texture(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.result_path() else {
+            return;
+        };
+        match fits::load_preview_with(&path, 2400, self.viewer_params) {
             Ok((image, info)) => {
                 self.viewer_texture = Some(ctx.load_texture(
                     "siril-ergebnis-vollbild",
@@ -395,11 +402,53 @@ impl App {
                 ));
                 self.viewer_info = info;
                 self.error = None;
-                self.screen = Screen::ResultViewer;
             }
-            Err(e) => {
-                self.error = Some(e.to_string());
+            Err(e) => self.error = Some(e.to_string()),
+        }
+    }
+
+    /// Lädt das Ergebnis in höherer Auflösung und öffnet die Vollbildansicht.
+    fn open_viewer(&mut self, ctx: &egui::Context) {
+        self.refresh_viewer_texture(ctx);
+        if self.viewer_texture.is_some() {
+            self.screen = Screen::ResultViewer;
+        }
+    }
+
+    /// Speichert die aktuelle Vorschau als PNG im Downloads-Ordner.
+    fn save_result_png(&mut self) {
+        let Some(path) = self.result_path() else {
+            return;
+        };
+        let Ok((image, _)) = fits::load_preview_with(&path, 2400, self.viewer_params) else {
+            self.error = Some("PNG konnte nicht erzeugt werden.".to_string());
+            return;
+        };
+        let mut pixels = Vec::with_capacity(image.pixels.len() * 4);
+        for pixel in &image.pixels {
+            pixels.extend_from_slice(&[pixel.r(), pixel.g(), pixel.b(), pixel.a()]);
+        }
+        let Some(rgba) = image::RgbaImage::from_raw(
+            image.width() as u32,
+            image.height() as u32,
+            pixels,
+        ) else {
+            self.error = Some("PNG konnte nicht erzeugt werden.".to_string());
+            return;
+        };
+        let folder = home_dir().join("Downloads");
+        if let Err(e) = std::fs::create_dir_all(&folder) {
+            self.error = Some(e.to_string());
+            return;
+        }
+        let name = format!("{}_final.png", self.project.as_ref().unwrap().safe_name());
+        let target = folder.join(name);
+        match image::DynamicImage::ImageRgba8(rgba).save(&target) {
+            Ok(()) => {
+                let t = strings(self.settings.language);
+                self.notice = Some(fill(t.viewer_saved, &target.display().to_string()));
             }
+            Err(e) => self.error = Some(e.to_string()),
         }
     }
 
@@ -412,6 +461,9 @@ impl App {
                     if ui.add(theme::secondary_button(t.close_btn)).clicked() {
                         self.screen = Screen::Wizard;
                     }
+                    if ui.add(theme::secondary_button(t.viewer_download)).clicked() {
+                        self.save_result_png();
+                    }
                 });
             });
             ui.label(
@@ -420,6 +472,45 @@ impl App {
                     .color(theme::MUTED),
             );
             ui.separator();
+
+            let mut reload = false;
+            theme::card(ui, |ui| {
+                theme::section_title(ui, "🎛", t.viewer_params);
+                ui.horizontal(|ui| {
+                    let response = ui.add(
+                        egui::Slider::new(&mut self.viewer_params.background, 0.0..=0.40)
+                            .text(t.viewer_background),
+                    );
+                    reload |= response.drag_released();
+                    let response = ui.add(
+                        egui::Slider::new(&mut self.viewer_params.highlight, 0.70..=1.0)
+                            .text(t.viewer_highlight),
+                    );
+                    reload |= response.drag_released();
+                });
+                ui.horizontal(|ui| {
+                    let response = ui.add(
+                        egui::Slider::new(&mut self.viewer_params.gamma, 0.5..=3.0)
+                            .text(t.viewer_gamma),
+                    );
+                    reload |= response.drag_released();
+                    let response = ui.add(
+                        egui::Slider::new(&mut self.viewer_params.saturation, 0.0..=2.0)
+                            .text(t.viewer_saturation),
+                    );
+                    reload |= response.drag_released();
+                    if ui.add(theme::secondary_button(t.viewer_reset)).clicked() {
+                        self.viewer_params = Stretch::default();
+                        reload = true;
+                    }
+                });
+            });
+            if reload {
+                self.settings.stretch_params = self.viewer_params;
+                self.persist();
+                self.refresh_viewer_texture(ctx);
+            }
+
             if let Some(texture) = &self.viewer_texture {
                 let available = ui.available_size();
                 let size = texture.size_vec2();
@@ -435,6 +526,7 @@ impl App {
                     ui.colored_label(theme::WARNING, t.viewer_empty);
                 });
             }
+            self.show_messages(ui);
         });
     }
 
@@ -967,6 +1059,7 @@ impl App {
 
         egui::CentralPanel::default().show(ctx, |ui| {
             let t = strings(self.settings.language);
+            egui::ScrollArea::vertical().show(ui, |ui| {
             theme::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     theme::pill(
@@ -1085,6 +1178,7 @@ impl App {
             }
 
             self.show_messages(ui);
+            });
         });
     }
 

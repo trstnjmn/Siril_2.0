@@ -1,3 +1,4 @@
+use crate::fits::Stretch;
 use crate::fits;
 use crate::i18n::Language;
 use anyhow::{Context, Result};
@@ -447,6 +448,8 @@ pub struct Settings {
     pub language: Language,
     #[serde(default)]
     pub update_repo: String,
+    #[serde(default)]
+    pub stretch_params: Stretch,
 }
 
 fn default_dark() -> bool {
@@ -466,6 +469,7 @@ impl Default for Settings {
             dark_mode: false,
             language: Language::De,
             update_repo: "trstnjmn/Siril_2.0".to_string(),
+            stretch_params: Stretch::default(),
         }
     }
 }

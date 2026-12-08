@@ -19,7 +19,7 @@ fn window_icon() -> Option<egui::IconData> {
     })
 }
 
-const BUILD_TAG: &str = "2026-12-08-fullscreen-colorfix";
+const BUILD_TAG: &str = "2026-12-08-download-params-scroll";
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
