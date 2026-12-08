@@ -114,6 +114,17 @@ impl Project {
                 .with_context(|| format!("Konnte {} nicht anlegen", dir))?;
         }
 
+        // Alte Sequenzdateien und -symlinks entfernen, damit keine verwaisten
+        // Verweise auf frühere Staging-Dateien übrig bleiben.
+        if let Ok(entries) = fs::read_dir(root.join("process")) {
+            for entry in entries.filter_map(Result::ok) {
+                // is_file() folgt Symlinks – verwaiste Verweise würden übersehen.
+                if !entry.path().is_dir() {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+
         // Sirils `convert` liest nur das aktuelle Verzeichnis. Wir legen daher
         // flache Staging-Ordner an (Hardlinks, sonst Kopien), damit auch Bilder
         // in cam_0/, cam_1/ usw. gefunden werden.

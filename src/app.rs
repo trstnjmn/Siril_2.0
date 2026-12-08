@@ -129,8 +129,16 @@ impl App {
         theme::apply(&cc.egui_ctx, settings.dark_mode);
         let mut project = None;
         if let Some(root) = settings.last_project.clone() {
-            if let Ok(p) = Project::load(&root) {
-                project = Some(p);
+            if let Ok(saved) = Project::load(&root) {
+                // Beim Start neu analysieren: Zähler und Staging können sich
+                // geändert haben (andere Auflösung, neue Dateien, ...).
+                let refreshed = Project::discover(
+                    root,
+                    saved.camera,
+                    saved.target_name.clone(),
+                )
+                .unwrap_or(saved);
+                project = Some(refreshed);
             }
         }
 
