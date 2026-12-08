@@ -19,7 +19,7 @@ fn window_icon() -> Option<egui::IconData> {
     })
 }
 
-const BUILD_TAG: &str = "2026-12-08-refresh-project-on-start";
+const BUILD_TAG: &str = "2026-12-08-light-shape-fix";
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();

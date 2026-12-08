@@ -225,6 +225,14 @@ fn collect_images(dir: &Path, depth: u32) -> Vec<PathBuf> {
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
             if path.is_dir() {
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if name.contains("thumbnail") || name.contains("thumb") || name.contains("preview") {
+                    continue;
+                }
                 found.extend(collect_images(&path, depth + 1));
             } else if path
                 .extension()
@@ -257,23 +265,34 @@ fn stage_series(root: &Path, source: Option<&str>, base: &str) -> Result<usize> 
     let Some(source) = source else {
         return Ok(0);
     };
-    let all_images = collect_images(&root.join(source), 0);
+    let mut all_images = collect_images(&root.join(source), 0);
+    // Wenn echte FITS-Daten vorhanden sind,ignorieren wir Referenz-/Vorschaubilder
+    // anderer Formate (z. B. img_reference.png).
+    let is_fits = |path: &Path| {
+        path.extension()
+            .and_then(|e| e.to_str())
+            .map(|e| matches!(e.to_ascii_lowercase().as_str(), "fit" | "fits" | "fts"))
+            .unwrap_or(false)
+    };
+    if all_images.iter().any(|p| is_fits(p.as_path())) {
+        all_images.retain(|p| is_fits(p.as_path()));
+    }
 
     // Siril kann nur Bilder gleicher Größe stapeln. Wir behalten die größte
     // Gruppe mit identischer Auflösung und verwerfen den Rest.
-    let mut groups: std::collections::HashMap<Option<(usize, usize)>, Vec<PathBuf>> =
+    let mut groups: std::collections::HashMap<Option<(usize, usize, usize)>, Vec<PathBuf>> =
         std::collections::HashMap::new();
     for image in all_images {
-        let size = fits::dimensions(&image).or_else(|| {
+        let size = fits::shape(&image).or_else(|| {
             image::image_dimensions(&image)
                 .ok()
-                .map(|(w, h)| (w as usize, h as usize))
+                .map(|(w, h)| (w as usize, h as usize, 1))
         });
         groups.entry(size).or_default().push(image);
     }
     let images = groups
         .into_iter()
-        .max_by_key(|(size, files)| (files.len(), size.map(|(w, _)| w).unwrap_or(0)))
+        .max_by_key(|(size, files)| (files.len(), size.map(|(w, _, _)| w).unwrap_or(0)))
         .map(|(_, files)| files)
         .unwrap_or_default();
 

@@ -144,10 +144,12 @@ fn read_plane(data: &[u8], h: &Header, channel: usize) -> Result<Vec<f32>> {
 }
 
 /// Liest die Bildgröße aus einem FITS-Header, ohne die Bilddaten zu laden.
-pub fn dimensions(path: &Path) -> Option<(usize, usize)> {
+/// Bildgröße inklusive Kanälen (NAXIS3), damit gemischte RGB-/Graubilder
+/// nicht in dieselbe Sequenz geraten.
+pub fn shape(path: &Path) -> Option<(usize, usize, usize)> {
     let data = fs::read(path).ok()?;
     let header = parse_header(&data).ok()?;
-    Some((header.width, header.height))
+    Some((header.width, header.height, header.channels))
 }
 
 /// Liest eine FITS-Datei und liefert eine für egui direkt anzeigbare Textur.
