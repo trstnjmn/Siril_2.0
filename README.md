@@ -44,6 +44,16 @@ exec "$APPDIR/AppRun" siril-cli "$@"
 Diesen Wrapper als `siril-cli`-Pfad in den Einstellungen eintragen. Das Extrahieren
 geht mit `Siril-1.4.5-x86_64.AppImage --appimage-extract`.
 
+## AppImage lokal bauen
+
+```bash
+cargo build --release
+bash scripts/build-appimage.sh
+```
+
+Das Script lädt `appimagetool`, erstellt ein AppDir und schreibt die Datei nach
+`binaries/siril-guide-linux-x86_64.AppImage`.
+
 ## Bauen und starten
 
 ```bash
@@ -122,6 +132,7 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
 .github/workflows/build.yml` baut bei jedem Push und Pull Request zwei Artefakte:
 
 - `siril-guide-linux-x86_64`
+- `siril-guide-linux-x86_64.AppImage` (portabel, kein Install nötig)
 - `siril-guide-windows-x86_64.exe`
 
 Beim Push eines `v*`-Tags werden diese Dateien automatisch als GitHub-Release
@@ -129,9 +140,13 @@ veröffentlicht – dort kannst du auch die Windows-Binary herunterladen:
 
 **Downloads:** [GitHub Releases](https://github.com/trstnjmn/Siril_2.0/releases/latest)
 
-Das Linux-Binary liegt zusätzlich direkt hier im Repo unter
-[`binaries/siril-guide-linux-x86_64`](binaries/siril-guide-linux-x86_64)
-und ist ausführbar (`chmod +x` nach dem Download nicht nötig).
+Die Linux-Dateien liegen zusätzlich direkt hier im Repo:
+
+- [`binaries/siril-guide-linux-x86_64`](binaries/siril-guide-linux-x86_64) – einfaches Binary
+- [`binaries/siril-guide-linux-x86_64.AppImage`](binaries/siril-guide-linux-x86_64.AppImage) – portables AppImage
+
+Beide sind ausführbar (`chmod +x` nach dem Download nicht nötig). Für das AppImage
+wird FUSE benötigt; alternativ funktioniert immer `./SirilGuide.AppImage --appimage-extract`.
 
 Die Update-Prüfung ist bereits auf `trstnjmn/Siril_2.0` voreingestellt;
 bei Bedarf kann im Feld **Updates** ein anderes `owner/repo` eingetragen werden.

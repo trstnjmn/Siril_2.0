@@ -41,7 +41,12 @@ jobs:
         shell: bash
         run: cargo build --release --target ${{ matrix.target }}
 
-      - name: Rename binary for release
+      - name: Build AppImage (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/build-appimage.sh
+
+      - name: Collect release files
         shell: bash
         run: |
           mkdir -p dist
@@ -49,12 +54,13 @@ jobs:
             cp "target/${{ matrix.target }}/release/siril-guide.exe" "dist/${{ matrix.asset }}"
           else
             cp "target/${{ matrix.target }}/release/siril-guide" "dist/${{ matrix.asset }}"
+            cp binaries/siril-guide-linux-x86_64.AppImage dist/
           fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: dist/${{ matrix.asset }}
+          path: dist/*
           if-no-files-found: error
 
   release:
