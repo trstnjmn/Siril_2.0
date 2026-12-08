@@ -46,6 +46,23 @@ enum Screen {
     ResultViewer,
 }
 
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum ExportFormat {
+    Png,
+    Jpg,
+    Tiff16,
+}
+
+impl ExportFormat {
+    fn label(self) -> &'static str {
+        match self {
+            ExportFormat::Png => "PNG",
+            ExportFormat::Jpg => "JPEG",
+            ExportFormat::Tiff16 => "TIFF (16-Bit)",
+        }
+    }
+}
+
 enum UpdateResult {
     Found(UpdateInfo),
     UpToDate,
@@ -108,6 +125,7 @@ pub struct App {
     viewer_texture: Option<TextureHandle>,
     viewer_info: String,
     viewer_params: Stretch,
+    viewer_format: ExportFormat,
     logo: Option<TextureHandle>,
     result_info: String,
     error: Option<String>,
@@ -207,6 +225,7 @@ impl App {
             viewer_texture: None,
             viewer_info: String::new(),
             viewer_params,
+            viewer_format: ExportFormat::Png,
             logo,
             result_info: String::new(),
             error: None,
@@ -427,34 +446,59 @@ impl App {
     }
 
     /// Speichert die aktuelle Vorschau als PNG im Downloads-Ordner.
-    fn save_result_png(&mut self) {
+    fn save_result(&mut self) {
         let Some(path) = self.result_path() else {
             return;
         };
-        let Ok((image, _)) = fits::load_preview_with(&path, 2400, self.viewer_params) else {
-            self.error = Some("PNG konnte nicht erzeugt werden.".to_string());
-            return;
-        };
-        let mut pixels = Vec::with_capacity(image.pixels.len() * 4);
-        for pixel in &image.pixels {
-            pixels.extend_from_slice(&[pixel.r(), pixel.g(), pixel.b(), pixel.a()]);
-        }
-        let Some(rgba) = image::RgbaImage::from_raw(
-            image.width() as u32,
-            image.height() as u32,
-            pixels,
-        ) else {
-            self.error = Some("PNG konnte nicht erzeugt werden.".to_string());
-            return;
+        let format = self.viewer_format;
+        let extension = match format {
+            ExportFormat::Png => "png",
+            ExportFormat::Jpg => "jpg",
+            ExportFormat::Tiff16 => "tif",
         };
         let folder = home_dir().join("Downloads");
         if let Err(e) = std::fs::create_dir_all(&folder) {
             self.error = Some(e.to_string());
             return;
         }
-        let name = format!("{}_final.png", self.project.as_ref().unwrap().safe_name());
+        let name = format!(
+            "{}_final.{}",
+            self.project.as_ref().unwrap().safe_name(),
+            extension
+        );
         let target = folder.join(name);
-        match image::DynamicImage::ImageRgba8(rgba).save(&target) {
+
+        let result = if format == ExportFormat::Tiff16 {
+            fits::save_tiff16(&path, &target, 2400, self.viewer_params)
+        } else {
+            let (preview, _) = match fits::load_preview_with(&path, 2400, self.viewer_params) {
+                Ok(value) => value,
+                Err(e) => {
+                    self.error = Some(e.to_string());
+                    return;
+                }
+            };
+            let mut pixels = Vec::with_capacity(preview.pixels.len() * 4);
+            for pixel in &preview.pixels {
+                pixels.extend_from_slice(&[pixel.r(), pixel.g(), pixel.b(), pixel.a()]);
+            }
+            let Some(rgba) = image::RgbaImage::from_raw(
+                preview.width() as u32,
+                preview.height() as u32,
+                pixels,
+            ) else {
+                self.error = Some("Bild konnte nicht erzeugt werden.".to_string());
+                return;
+            };
+            let dynamic = if format == ExportFormat::Jpg {
+                image::DynamicImage::ImageRgb8(image::DynamicImage::ImageRgba8(rgba).to_rgb8())
+            } else {
+                image::DynamicImage::ImageRgba8(rgba)
+            };
+            dynamic.save(&target).map_err(|e| anyhow::anyhow!(e.to_string()))
+        };
+
+        match result {
             Ok(()) => {
                 let t = strings(self.settings.language);
                 self.notice = Some(fill(t.viewer_saved, &target.display().to_string()));
@@ -472,8 +516,27 @@ impl App {
                     if ui.add(theme::secondary_button(t.close_btn)).clicked() {
                         self.screen = Screen::Wizard;
                     }
+                    egui::ComboBox::from_label(t.viewer_format_label)
+                        .selected_text(self.viewer_format.label())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut self.viewer_format,
+                                ExportFormat::Png,
+                                "PNG",
+                            );
+                            ui.selectable_value(
+                                &mut self.viewer_format,
+                                ExportFormat::Jpg,
+                                "JPEG",
+                            );
+                            ui.selectable_value(
+                                &mut self.viewer_format,
+                                ExportFormat::Tiff16,
+                                "TIFF (16-Bit)",
+                            );
+                        });
                     if ui.add(theme::secondary_button(t.viewer_download)).clicked() {
-                        self.save_result_png();
+                        self.save_result();
                     }
                     if ui.add(theme::secondary_button(t.viewer_reset)).clicked() {
                         self.viewer_params = Stretch::default();

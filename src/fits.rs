@@ -280,6 +280,84 @@ pub fn load_preview_with(
     ))
 }
 
+/// Exportiert das gestreckte Bild als 16-Bit-TIFF (Lightroom/Photoshop).
+pub fn save_tiff16(
+    path: &Path,
+    target: &Path,
+    max_side: usize,
+    stretch: Stretch,
+) -> Result<()> {
+    let data = fs::read(path)
+        .with_context(|| format!("Datei konnte nicht gelesen werden: {}", path.display()))?;
+    let h = parse_header(&data)?;
+    let planes: Vec<Vec<f32>> = (0..h.channels)
+        .map(|c| read_plane(&data, &h, c))
+        .collect::<Result<_>>()?;
+    let step = ((h.width.max(h.height) as f64 / max_side as f64).ceil() as usize).max(1);
+    let ow = (h.width + step - 1) / step;
+    let oh = (h.height + step - 1) / step;
+
+    let mut backgrounds: Vec<f32> = Vec::with_capacity(h.channels);
+    for channel in 0..h.channels {
+        let mut samples: Vec<f32> = Vec::new();
+        for y in (0..h.height).step_by(step) {
+            for x in (0..h.width).step_by(step) {
+                samples.push(planes[channel][y * h.width + x]);
+            }
+        }
+        samples.sort_by(|a, b| a.total_cmp(b));
+        let index = (samples.len() as f32 * stretch.background) as usize;
+        backgrounds.push(samples.get(index.min(samples.len() - 1)).copied().unwrap_or(0.0));
+    }
+    let mut highlights: Vec<f32> = Vec::new();
+    for y in (0..h.height).step_by(step) {
+        for x in (0..h.width).step_by(step) {
+            let idx = y * h.width + x;
+            let brightest = (0..h.channels)
+                .map(|c| {
+                    (planes[c][idx] - backgrounds[c]).max(0.0)
+                        * stretch.channel_gains.get(c).copied().unwrap_or(1.0)
+                })
+                .fold(0.0_f32, f32::max);
+            highlights.push(brightest);
+        }
+    }
+    highlights.sort_by(|a, b| a.total_cmp(b));
+    let highlight_index = (highlights.len() as f32 * stretch.highlight) as usize;
+    let span = highlights
+        .get(highlight_index.min(highlights.len().saturating_sub(1)))
+        .copied()
+        .filter(|v| *v > 0.0)
+        .unwrap_or(1.0);
+
+    let mut rgb = Vec::with_capacity(ow * oh * 3);
+    for oy in 0..oh {
+        for ox in 0..ow {
+            let sx = (ox * step).min(h.width - 1);
+            let sy = (oy * step).min(h.height - 1);
+            let idx = sy * h.width + sx;
+            let pixel = |c: usize| -> u16 {
+                let gain = stretch.channel_gains.get(c).copied().unwrap_or(1.0);
+                let t = ((planes[c][idx] - backgrounds[c]) * gain / span).clamp(0.0, 1.0);
+                let t = t.powf(1.0 / stretch.gamma.max(0.1));
+                (t * 65535.0).round() as u16
+            };
+            if h.channels == 3 {
+                rgb.push(pixel(0));
+                rgb.push(pixel(1));
+                rgb.push(pixel(2));
+            } else {
+                let g = pixel(0);
+                rgb.extend_from_slice(&[g, g, g]);
+            }
+        }
+    }
+    let buffer: image::ImageBuffer<image::Rgb<u16>, Vec<u16>> = image::ImageBuffer::from_raw(ow as u32, oh as u32, rgb)
+        .context("TIFF-Puffer konnte nicht erzeugt werden")?;
+    image::DynamicImage::ImageRgb16(buffer).save(target)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,6 +452,18 @@ mod tests {
         image::DynamicImage::ImageRgba8(rgba)
             .save("/tmp/opencode/siril-preview.png")
             .unwrap();
+    }
+
+    #[test]
+    fn export_tiff16_works() {
+        let Ok(input) = std::env::var("SIRIL_PREVIEW_INPUT") else {
+            return;
+        };
+        let target = std::env::temp_dir().join("siril-guide-export-test.tif");
+        save_tiff16(Path::new(&input), &target, 1200, Stretch::default()).unwrap();
+        assert!(target.exists());
+        assert!(fs::metadata(&target).unwrap().len() > 1000);
+        fs::remove_file(target).ok();
     }
 
     #[test]
