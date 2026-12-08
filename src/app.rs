@@ -504,6 +504,18 @@ impl App {
                         reload = true;
                     }
                 });
+                ui.horizontal(|ui| {
+                    for (index, label) in [t.viewer_red, t.viewer_green, t.viewer_blue]
+                        .iter()
+                        .enumerate()
+                    {
+                        let response = ui.add(
+                            egui::Slider::new(&mut self.viewer_params.channel_gains[index], 0.0..=2.0)
+                                .text(*label),
+                        );
+                        reload |= response.drag_stopped();
+                    }
+                });
             });
             if reload {
                 self.settings.stretch_params = self.viewer_params;

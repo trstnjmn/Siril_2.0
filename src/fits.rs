@@ -163,6 +163,8 @@ pub struct Stretch {
     pub gamma: f32,
     /// Farbsättigung (0–2).
     pub saturation: f32,
+    /// Kanal-Verstärkung [R, G, B] (je 0–2).
+    pub channel_gains: [f32; 3],
 }
 
 impl Default for Stretch {
@@ -172,6 +174,7 @@ impl Default for Stretch {
             highlight: 0.995,
             gamma: 2.2,
             saturation: 1.0,
+            channel_gains: [1.0, 1.0, 1.0],
         }
     }
 }
@@ -224,7 +227,10 @@ pub fn load_preview_with(
         for x in (0..h.width).step_by(step) {
             let idx = y * h.width + x;
             let brightest = (0..h.channels)
-                .map(|c| (planes[c][idx] - backgrounds[c]).max(0.0))
+                .map(|c| {
+                    (planes[c][idx] - backgrounds[c]).max(0.0)
+                        * stretch.channel_gains.get(c).copied().unwrap_or(1.0)
+                })
                 .fold(0.0_f32, f32::max);
             highlights.push(brightest);
         }
@@ -244,7 +250,8 @@ pub fn load_preview_with(
             let sy = (oy * step).min(h.height - 1);
             let idx = sy * h.width + sx;
             let pixel = |c: usize| -> f32 {
-                let t = ((planes[c][idx] - backgrounds[c]) / span).clamp(0.0, 1.0);
+                let gain = stretch.channel_gains.get(c).copied().unwrap_or(1.0);
+                let t = ((planes[c][idx] - backgrounds[c]) * gain / span).clamp(0.0, 1.0);
                 t.powf(1.0 / stretch.gamma.max(0.1))
             };
             let color = if h.channels == 3 {
@@ -339,12 +346,18 @@ mod tests {
             .as_deref()
             .and_then(|v| {
                 let parts: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
-                if parts.len() == 4 {
+                if parts.len() >= 4 {
+                    let gains = if parts.len() >= 7 {
+                        [parts[4], parts[5], parts[6]]
+                    } else {
+                        [1.0, 1.0, 1.0]
+                    };
                     Some(Stretch {
                         background: parts[0],
                         highlight: parts[1],
                         gamma: parts[2],
                         saturation: parts[3],
+                        channel_gains: gains,
                     })
                 } else {
                     None
