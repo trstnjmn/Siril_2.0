@@ -1194,10 +1194,7 @@ impl App {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 let busy = self.job.is_some() || self.auto_running;
-                let run = ui.add_enabled(
-                    !busy,
-                    theme::secondary_button(t.run_btn).on_hover_text(t.single_step_btn),
-                );
+                let run = ui.add_enabled(!busy, theme::secondary_button(t.run_btn));
                 if run.clicked() {
                     self.run_current_step();
                 }

@@ -145,7 +145,6 @@ pub struct Strings {
     pub auto_running: &'static str,
     pub auto_done: &'static str,
     pub auto_stop: &'static str,
-    pub single_step_btn: &'static str,
 
     pub log_title: &'static str,
     pub running_label: &'static str,
@@ -272,7 +271,6 @@ pub fn strings(lang: Language) -> Strings {
             auto_running: "Automatischer Lauf läuft …",
             auto_done: "Alle Schritte abgeschlossen.",
             auto_stop: "⏹ Automatischen Lauf stoppen",
-            single_step_btn: "Einzelnen Schritt ausführen",
             log_title: "⌨  Siril-Ausgabe",
             running_label: "läuft …",
             clear_btn: "Leeren",
@@ -451,7 +449,6 @@ pub fn strings(lang: Language) -> Strings {
             auto_running: "Automatic run in progress …",
             auto_done: "All steps completed.",
             auto_stop: "⏹ Stop automatic run",
-            single_step_btn: "Run single step",
             log_title: "⌨  Siril output",
             running_label: "running …",
             clear_btn: "Clear",
