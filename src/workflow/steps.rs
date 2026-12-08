@@ -26,15 +26,6 @@ pub fn all_steps(lang: Language) -> Vec<StepDef> {
         .collect()
 }
 
-/// Pfade mit Leerzeichen müssen im Siril-Script in Anführungszeichen stehen.
-fn quote_dir(dir: &str) -> String {
-    if dir.contains(' ') || dir.contains('(') {
-        format!("\"{dir}\"")
-    } else {
-        dir.to_string()
-    }
-}
-
 /// Erzeugt die exakten siril-cli-Befehle für einen Schritt.
 /// Die Syntax orientiert sich an den offiziellen Skripten scripts/OSC_Preprocessing.ssf
 /// und scripts/Mono_Preprocessing.ssf von Siril 1.4.
@@ -46,17 +37,18 @@ pub fn commands_for(id: StepId, project: &Project, settings: &Settings) -> Vec<S
 
     match id {
         StepId::Convert => {
-            let series: [(Option<&str>, &str); 4] = [
-                (project.bias_dir.as_deref(), "bias"),
-                (project.flat_dir.as_deref(), "flat"),
-                (project.dark_dir.as_deref(), "dark"),
-                (Some(project.light_dir.as_str()), "light"),
-            ];
-            for (dir, base) in series {
-                let Some(dir) = dir else { continue };
-                out.push(format!("cd {}", quote_dir(dir)));
-                out.push(format!("convert {} -out=../process", base));
-                out.push("cd ..".to_string());
+            for (base, present) in [
+                ("bias", project.has_bias),
+                ("flat", project.has_flat),
+                ("dark", project.has_dark),
+                ("light", true),
+            ] {
+                if !present {
+                    continue;
+                }
+                out.push(format!("cd process/{base}_src"));
+                out.push(format!("convert {base} -out=.."));
+                out.push("cd ../..".to_string());
             }
         }
         StepId::Bias => {
@@ -181,18 +173,18 @@ mod tests {
         assert_eq!(
             commands,
             strings(&[
-                "cd biases",
-                "convert bias -out=../process",
-                "cd ..",
-                "cd flats",
-                "convert flat -out=../process",
-                "cd ..",
-                "cd darks",
-                "convert dark -out=../process",
-                "cd ..",
-                "cd lights",
-                "convert light -out=../process",
-                "cd ..",
+                "cd process/bias_src",
+                "convert bias -out=..",
+                "cd ../..",
+                "cd process/flat_src",
+                "convert flat -out=..",
+                "cd ../..",
+                "cd process/dark_src",
+                "convert dark -out=..",
+                "cd ../..",
+                "cd process/light_src",
+                "convert light -out=..",
+                "cd ../..",
             ])
         );
     }
@@ -203,12 +195,12 @@ mod tests {
         assert_eq!(
             commands,
             strings(&[
-                "cd flats",
-                "convert flat -out=../process",
-                "cd ..",
-                "cd lights",
-                "convert light -out=../process",
-                "cd ..",
+                "cd process/flat_src",
+                "convert flat -out=..",
+                "cd ../..",
+                "cd process/light_src",
+                "convert light -out=..",
+                "cd ../..",
             ])
         );
     }

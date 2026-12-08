@@ -108,29 +108,23 @@ impl Project {
         let dark_dir = find_series_dir(&root, &["darks", "dark", "darkframes"]);
         let light_dir = find_light_dir(&root, &[&bias_dir, &flat_dir, &dark_dir]);
 
-        let bias_count = bias_dir
-            .as_ref()
-            .map(|d| count_images(&root.join(d)))
-            .unwrap_or(0);
-        let flat_count = flat_dir
-            .as_ref()
-            .map(|d| count_images(&root.join(d)))
-            .unwrap_or(0);
-        let dark_count = dark_dir
-            .as_ref()
-            .map(|d| count_images(&root.join(d)))
-            .unwrap_or(0);
-        let light_count = count_images(&root.join(&light_dir));
+        for dir in ["process", "masters"] {
+            fs::create_dir_all(root.join(dir))
+                .with_context(|| format!("Konnte {} nicht anlegen", dir))?;
+        }
+
+        // Sirils `convert` liest nur das aktuelle Verzeichnis. Wir legen daher
+        // flache Staging-Ordner an (Hardlinks, sonst Kopien), damit auch Bilder
+        // in cam_0/, cam_1/ usw. gefunden werden.
+        let bias_count = stage_series(&root, bias_dir.as_deref(), "bias")?;
+        let flat_count = stage_series(&root, flat_dir.as_deref(), "flat")?;
+        let dark_count = stage_series(&root, dark_dir.as_deref(), "dark")?;
+        let light_count = stage_series(&root, Some(&light_dir), "light")?;
 
         if light_count == 0 {
             anyhow::bail!(
                 "Keine Aufnahmen gefunden. Erwartet werden Bilder in einem Unterordner (z. B. lights/ oder DWARF_RAW_.../)."
             );
-        }
-
-        for dir in ["process", "masters"] {
-            fs::create_dir_all(root.join(dir))
-                .with_context(|| format!("Konnte {} nicht anlegen", dir))?;
         }
 
         Ok(Self {
@@ -207,6 +201,62 @@ impl Project {
             .with_context(|| format!("Kein Projektstand in {}", path.display()))?;
         serde_json::from_str(&json).context("Projektdatei ist beschädigt")
     }
+}
+
+/// Sammelt alle Bilddateien rekursiv (bis Tiefe 4).
+fn collect_images(dir: &Path, depth: u32) -> Vec<PathBuf> {
+    if depth > 4 || !dir.is_dir() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path.is_dir() {
+                found.extend(collect_images(&path, depth + 1));
+            } else if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(is_image_extension)
+                .unwrap_or(false)
+                && !path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.to_ascii_lowercase().starts_with("failed_"))
+                    .unwrap_or(false)
+            {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Erzeugt einen flachen Ordner `process/<base>_src` mit allen Bildern der Serie.
+fn stage_series(root: &Path, source: Option<&str>, base: &str) -> Result<usize> {
+    let destination = root.join("process").join(format!("{base}_src"));
+    fs::create_dir_all(&destination)?;
+    for entry in fs::read_dir(&destination)?.filter_map(Result::ok) {
+        if entry.path().is_file() {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    let Some(source) = source else {
+        return Ok(0);
+    };
+    let images = collect_images(&root.join(source), 0);
+    for (index, image) in images.iter().enumerate() {
+        let extension = image
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("fit");
+        let target = destination.join(format!("img_{:05}.{extension}", index + 1));
+        if fs::hard_link(image, &target).is_err() {
+            fs::copy(image, &target)?;
+        }
+    }
+    Ok(images.len())
 }
 
 /// Sucht einen der bekannten Namen für Bias/Flat/Dark im Projektordner.

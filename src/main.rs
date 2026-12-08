@@ -29,6 +29,32 @@ fn main() -> eframe::Result<()> {
     if args.len() >= 2 && args[1] == "--profile" {
         std::env::set_var("SIRIL_GUIDE_PROFILE", "1");
     }
+    if args.len() >= 2 && args[1] == "--diagnose" {
+        let settings = workflow::model::Settings::load();
+        if let Some(root) = settings.last_project {
+            match workflow::model::Project::discover(
+                root,
+                workflow::model::CameraKind::Osc,
+                "Diagnose".into(),
+            ) {
+                Ok(p) => println!(
+                    "Projekt OK: bias={} ({}), flat={} ({}), dark={} ({}), light={} ({})",
+                    p.bias_count,
+                    p.bias_dir.as_deref().unwrap_or("-"),
+                    p.flat_count,
+                    p.flat_dir.as_deref().unwrap_or("-"),
+                    p.dark_count,
+                    p.dark_dir.as_deref().unwrap_or("-"),
+                    p.light_count,
+                    p.light_dir
+                ),
+                Err(e) => println!("Projekt-Fehler: {e}"),
+            }
+        } else {
+            println!("Kein Projekt in den Einstellungen.");
+        }
+        return Ok(());
+    }
     if args.len() >= 2 && args[1] == "--check-cli" {
         let settings = workflow::model::Settings::load();
         match backend::detect::find_siril_cli(settings.siril_cli.as_deref()) {
