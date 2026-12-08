@@ -61,6 +61,7 @@ pub struct App {
     picker_open: bool,
 
     result_texture: Option<TextureHandle>,
+    logo: Option<TextureHandle>,
     result_info: String,
     error: Option<String>,
     notice: Option<String>,
@@ -103,6 +104,19 @@ impl App {
             Screen::Welcome
         };
 
+        let logo = image::load_from_memory(include_bytes!("../assets/logo.png"))
+            .ok()
+            .map(|img| {
+                let img = img
+                    .resize_exact(96, 54, image::imageops::FilterType::Lanczos3)
+                    .to_rgba8();
+                let color = egui::ColorImage::from_rgba_unmultiplied(
+                    [96, 54],
+                    img.as_raw(),
+                );
+                cc.egui_ctx.load_texture("sril-logo", color, egui::TextureOptions::default())
+            });
+
         Self {
             screen,
             project,
@@ -119,6 +133,7 @@ impl App {
             picker: None,
             picker_open: false,
             result_texture: None,
+            logo,
             result_info: String::new(),
             error: None,
             notice: None,
@@ -285,6 +300,7 @@ impl App {
     }
 
     fn top_bar(&mut self, ctx: &egui::Context) {
+        let logo_id = self.logo.as_ref().map(|texture| texture.id());
         let fill = if self.settings.dark_mode {
             Color32::from_rgb(21, 26, 37)
         } else {
@@ -299,9 +315,11 @@ impl App {
             .show(ctx, |ui| {
                 let t = strings(self.settings.language);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("✦").size(22.0).color(theme::ACCENT));
+                    if let Some(id) = logo_id {
+                        ui.add(egui::Image::new((id, egui::vec2(26.0, 15.0))));
+                    }
                     ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("Siril Guide").strong().size(17.0));
+                        ui.label(egui::RichText::new("Sril Guide").strong().size(17.0));
                         ui.label(
                             egui::RichText::new(t.app_subtitle)
                                 .size(10.0)
@@ -441,11 +459,16 @@ impl App {
     }
 
     fn welcome_screen(&mut self, ctx: &egui::Context) {
+        let logo_id = self.logo.as_ref().map(|texture| texture.id());
         egui::CentralPanel::default().show(ctx, |ui| {
             let t = strings(self.settings.language);
 
             ui.vertical_centered(|ui| {
-                ui.add_space(28.0);
+                ui.add_space(16.0);
+                if let Some(id) = logo_id {
+                    ui.add(egui::Image::new((id, egui::vec2(132.0, 74.0))));
+                    ui.add_space(10.0);
+                }
                 ui.label(
                     egui::RichText::new(t.eyebrow)
                         .size(12.0)

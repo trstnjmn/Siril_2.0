@@ -1,4 +1,4 @@
-# Siril Guide
+# Sril Guide
 
 Ein geführter Astro-Stacking-Assistent in Rust. Er nimmt den Anwender Schritt für Schritt
 durch den klassischen Siril-Workflow und zeigt bei jedem Schritt:

@@ -1,4 +1,4 @@
-//! Design-System für Siril Guide: neutrale, kontrastreiche Oberfläche mit
+//! Design-System für Sril Guide: neutrale, kontrastreiche Oberfläche mit
 //! dezenten Astro-Akzenten (Nebula-Violett/Cyan, Aurora-Grün, Sternengold).
 
 use egui::{Color32, Context, Frame, Margin, Response, Rounding, Stroke, Ui, Vec2};
