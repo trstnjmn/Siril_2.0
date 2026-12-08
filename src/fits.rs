@@ -177,6 +177,7 @@ impl Default for Stretch {
 }
 
 /// Liest eine FITS-Datei und liefert eine für egui direkt anzeigbare Textur.
+#[allow(dead_code)]
 pub fn load_preview(path: &Path, max_side: usize) -> Result<(ColorImage, String)> {
     load_preview_with(path, max_side, Stretch::default())
 }

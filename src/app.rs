@@ -481,24 +481,24 @@ impl App {
                         egui::Slider::new(&mut self.viewer_params.background, 0.0..=0.40)
                             .text(t.viewer_background),
                     );
-                    reload |= response.drag_released();
+                    reload |= response.drag_stopped();
                     let response = ui.add(
                         egui::Slider::new(&mut self.viewer_params.highlight, 0.70..=1.0)
                             .text(t.viewer_highlight),
                     );
-                    reload |= response.drag_released();
+                    reload |= response.drag_stopped();
                 });
                 ui.horizontal(|ui| {
                     let response = ui.add(
                         egui::Slider::new(&mut self.viewer_params.gamma, 0.5..=3.0)
                             .text(t.viewer_gamma),
                     );
-                    reload |= response.drag_released();
+                    reload |= response.drag_stopped();
                     let response = ui.add(
                         egui::Slider::new(&mut self.viewer_params.saturation, 0.0..=2.0)
                             .text(t.viewer_saturation),
                     );
-                    reload |= response.drag_released();
+                    reload |= response.drag_stopped();
                     if ui.add(theme::secondary_button(t.viewer_reset)).clicked() {
                         self.viewer_params = Stretch::default();
                         reload = true;
