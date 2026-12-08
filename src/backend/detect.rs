@@ -86,13 +86,32 @@ pub fn find_siril_cli(explicit: Option<&Path>) -> Result<PathBuf> {
 
     #[cfg(target_os = "windows")]
     {
+        let mut roots: Vec<PathBuf> = Vec::new();
         for key in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
             if let Some(dir) = env::var_os(key) {
-                let dir = PathBuf::from(dir);
-                candidates.push(dir.join("Siril/siril-cli.exe"));
-                candidates.push(dir.join("Programs/Siril/siril-cli.exe"));
+                roots.push(PathBuf::from(dir));
             }
         }
+        if let Some(home) = env::var_os("USERPROFILE") {
+            let home = PathBuf::from(home);
+            roots.push(home.join("Desktop"));
+            roots.push(home.join("Downloads"));
+        }
+
+        // Portable-Installationen: Ordner mit "siril" im Namen, CLI liegt in bin/.
+        for root in &roots {
+            if let Ok(entries) = fs::read_dir(root) {
+                for entry in entries.filter_map(Result::ok) {
+                    let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    let path = entry.path();
+                    if name.contains("siril") && path.is_dir() {
+                        candidates.push(path.join("bin/siril-cli.exe"));
+                        candidates.push(path.join("siril-cli.exe"));
+                    }
+                }
+            }
+        }
+        candidates.extend(windows_candidates(&roots));
     }
 
     for candidate in candidates {
@@ -179,11 +198,30 @@ fn prepare_appimage(_appimage: &Path) -> Result<PathBuf> {
     bail!("AppImages werden nur unter Linux unterstützt. Bitte den Siril-Installer für dieses System nutzen.")
 }
 
+/// Typische Windows-Installationspfade. Der InnoSetup-Installer von Siril
+/// legt die Binaries in `bin/` ab – dieser Pfad wurde früher übersehen.
+#[cfg(any(target_os = "windows", test))]
+fn windows_candidates(roots: &[PathBuf]) -> Vec<PathBuf> {
+    const SUFFIXES: [&str; 4] = [
+        "Siril/bin/siril-cli.exe",
+        "Siril/siril-cli.exe",
+        "Programs/Siril/bin/siril-cli.exe",
+        "Programs/Siril/siril-cli.exe",
+    ];
+    let mut out = Vec::new();
+    for root in roots {
+        for suffix in SUFFIXES {
+            out.push(root.join(suffix));
+        }
+    }
+    out
+}
+
 /// Lesbare Installationshilfe je Plattform.
 pub fn install_hint() -> &'static str {
     #[cfg(target_os = "windows")]
     {
-        "Siril von siril.org herunterladen und installieren. siril-cli liegt dann meist unter C:\\Program Files\\Siril\\siril-cli.exe."
+        "Siril von siril.org herunterladen und installieren. siril-cli liegt dann meist unter C:\\Program Files\\Siril\\bin\\siril-cli.exe."
     }
     #[cfg(target_os = "macos")]
     {
@@ -192,5 +230,22 @@ pub fn install_hint() -> &'static str {
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         "Siril über die Paketverwaltung installieren, das AppImage von siril.org nutzen oder den AppImage-Pfad direkt in das Feld siril-cli eintragen."
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_kandidaten_enthalten_bin_pfad() {
+        let roots = vec![PathBuf::from("C:/Program Files")];
+        let candidates = windows_candidates(&roots);
+        assert!(candidates
+            .iter()
+            .any(|p| p.to_string_lossy().contains("Siril/bin/siril-cli.exe")));
+        assert!(candidates
+            .iter()
+            .any(|p| p.to_string_lossy().contains("Programs/Siril/bin/siril-cli.exe")));
     }
 }
