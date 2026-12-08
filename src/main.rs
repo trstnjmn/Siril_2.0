@@ -19,9 +19,16 @@ fn window_icon() -> Option<egui::IconData> {
     })
 }
 
+const BUILD_TAG: &str = "2026-12-08-single-master-fix";
+
 fn main() -> eframe::Result<()> {
-    // Helper-Modus für selbstständige Updates: Binary ersetzen und neu starten.
     let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 2 && (args[1] == "--version" || args[1] == "-v") {
+        println!("Siril Guide {} (Build: {BUILD_TAG})", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
+    // Helper-Modus für selbstständige Updates: Binary ersetzen und neu starten.
     if args.len() >= 4 && args[1] == "--apply-update" {
         let _ = update::apply_update(std::path::Path::new(&args[2]), std::path::Path::new(&args[3]));
         return Ok(());
