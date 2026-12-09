@@ -116,8 +116,9 @@ Bei Farbkameras werden die CFA-Flags automatisch gesetzt, bei Monokameras nicht.
   Schritt-Erklärungen; Auswahl wird gespeichert
 - **Integrierter Installations-Guide:** erkennt Linux, Windows oder macOS und zeigt
   die passenden Download-Links und Paketmanager-Befehle für Siril 1.4.5
-- **Update-Prüfung:** fragt GitHub-Releases ab, lädt das Binary für das eigene System
-  und installiert es über einen kleinen Helper automatisch (Einstellungen → Updates)
+- **Update-Prüfung:** prüft beim Start automatisch GitHub-Releases (abschaltbar in
+  Einstellungen → Updates); bei neuer Version erscheint ein Button „Jetzt installieren".
+  Download und Installation laufen über einen kleinen Helper.
 - **Auto-Erkennung von siril-cli:** sucht PATH, typische Installationsorte und
   AppImages; ein AppImage-Pfad im Feld `siril-cli` wird automatisch extrahiert
 - Integrierter Ordnerwähler (plattformunabhängig, ohne zusätzliche GUI-Abhängigkeit)

@@ -450,6 +450,8 @@ pub struct Settings {
     pub language: Language,
     #[serde(default)]
     pub update_repo: String,
+    #[serde(default = "default_true")]
+    pub auto_update: bool,
     #[serde(default)]
     pub stretch_params: Stretch,
 }
@@ -476,6 +478,7 @@ impl Default for Settings {
             dark_mode: false,
             language: Language::De,
             update_repo: "trstnjmn/Siril_2.0".to_string(),
+            auto_update: true,
             stretch_params: Stretch::default(),
         }
     }

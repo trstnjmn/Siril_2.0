@@ -19,7 +19,7 @@ fn window_icon() -> Option<egui::IconData> {
     })
 }
 
-const BUILD_TAG: &str = "2026-12-08-windows-bin-detection";
+const BUILD_TAG: &str = "2026-12-09-auto-update";
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();

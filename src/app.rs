@@ -134,6 +134,7 @@ pub struct App {
     update_status: String,
     update_result: Option<UpdateInfo>,
     update_rx: Option<Receiver<UpdateResult>>,
+    update_manual: bool,
     siril_available: bool,
     series_scan: Option<SeriesScan>,
     auto_running: bool,
@@ -202,7 +203,7 @@ impl App {
                 cc.egui_ctx.load_texture("siril-logo", color, egui::TextureOptions::default())
             });
 
-        Self {
+        let app = Self {
             screen,
             project,
             settings,
@@ -230,11 +231,18 @@ impl App {
             update_status: String::new(),
             update_result: None,
             update_rx: None,
+            update_manual: false,
             siril_available,
             series_scan: None,
             auto_running: false,
             auto_index: 0,
+        };
+
+        let mut app = app;
+        if app.settings.auto_update && !app.settings.update_repo.trim().is_empty() {
+            app.check_update_auto();
         }
+        app
     }
 
     fn siril_status(&self) -> (Color32, &'static str) {
@@ -649,10 +657,16 @@ impl App {
         self.run_current_step();
     }
 
+    fn check_update_auto(&mut self) {
+        self.update_manual = false;
+        self.check_update();
+    }
+
     fn check_update(&mut self) {
         if self.update_rx.is_some() {
             return;
         }
+        self.update_manual = true;
         self.update_result = None;
         self.update_status = strings(self.settings.language)
             .update_checking
@@ -707,7 +721,10 @@ impl App {
                     }
                     UpdateResult::Error(e) => {
                         self.update_status.clear();
-                        self.error = Some(e);
+                        // Beim automatischen Check still scheitern (z. B. offline).
+                        if self.update_manual {
+                            self.error = Some(e);
+                        }
                         self.update_result = None;
                     }
                 }
@@ -1130,6 +1147,12 @@ impl App {
                         .color(theme::MUTED),
                 );
                 ui.add_space(6.0);
+                if ui
+                    .checkbox(&mut self.settings.auto_update, t.auto_update_label)
+                    .changed()
+                {
+                    self.persist();
+                }
                 ui.horizontal(|ui| {
                     if ui.add(theme::secondary_button(t.update_check_btn)).clicked() {
                         self.check_update();
@@ -1406,6 +1429,27 @@ impl App {
 
     fn show_messages(&mut self, ui: &mut egui::Ui) {
         let t = strings(self.settings.language);
+
+        if let Some(info) = self.update_result.clone() {
+            ui.add_space(8.0);
+            let fill_color = theme::soft_fill(ui);
+            theme::card_with_fill(ui, Some(fill_color), |ui| {
+                ui.horizontal(|ui| {
+                    theme::pill(ui, "UPDATE", theme::ACCENT);
+                    ui.label(fill(t.update_available, &info.version));
+                });
+                ui.horizontal(|ui| {
+                    if ui.add(theme::primary_button(t.update_now_btn)).clicked() {
+                        self.install_update();
+                    }
+                    if ui.add(theme::secondary_button(t.update_later_btn)).clicked() {
+                        self.update_result = None;
+                        self.update_status.clear();
+                    }
+                });
+            });
+        }
+
         let error = self.error.clone();
         if let Some(err) = error {
             ui.add_space(8.0);
